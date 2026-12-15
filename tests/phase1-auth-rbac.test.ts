@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { normalizeIndianPhone, slugifyBusinessName } from "../src/lib/auth/phone.ts";
+import {
+  getDashboardPathForRoles,
+  getPrimaryRole,
+  getRequiredRoleForPath,
+  hasRequiredRole,
+} from "../src/lib/auth/roles.ts";
+import { loginSchema, registerSchema } from "../src/lib/validators/auth.ts";
+
+describe("Phase 1: Phone normalization & business slug helpers", () => {
+  it("normalizes valid Indian mobile numbers to +91 E.164 format", () => {
+    assert.equal(normalizeIndianPhone("9876543210"), "+919876543210");
+    assert.equal(normalizeIndianPhone("09876543210"), "+919876543210");
+    assert.equal(normalizeIndianPhone("91 98765-43210"), "+919876543210");
+    assert.equal(normalizeIndianPhone("+91 98765 43210"), "+919876543210");
+  });
+
+  it("rejects invalid or non-mobile phone numbers", () => {
+    assert.equal(normalizeIndianPhone("12345"), null);
+    assert.equal(normalizeIndianPhone("5876543210"), null);
+    assert.equal(normalizeIndianPhone("987654321012"), null);
+  });
+
+  it("slugifies business names cleanly", () => {
+    assert.equal(slugifyBusinessName("Sri Sai Kirana & Mart!"), "sri-sai-kirana-mart");
+    assert.equal(slugifyBusinessName("   "), "local-business");
+  });
+});
+
+describe("Phase 1: RBAC route & role permissions", () => {
+  it("maps protected paths to their exact required roles", () => {
+    assert.equal(getRequiredRoleForPath("/admin"), "super_admin");
+    assert.equal(getRequiredRoleForPath("/admin/approvals"), "super_admin");
+    assert.equal(getRequiredRoleForPath("/vendor"), "business_owner");
+    assert.equal(getRequiredRoleForPath("/vendor/inventory"), "business_owner");
+    assert.equal(getRequiredRoleForPath("/employee"), "business_employee");
+    assert.equal(getRequiredRoleForPath("/customer"), "customer");
+    assert.equal(getRequiredRoleForPath("/login"), null);
+    assert.equal(getRequiredRoleForPath("/register"), null);
+  });
+
+  it("enforces strict role isolation across the 4 dashboards", () => {
+    assert.equal(hasRequiredRole(["customer"], "customer"), true);
+    assert.equal(hasRequiredRole(["customer"], "business_owner"), false);
+    assert.equal(hasRequiredRole(["customer"], "super_admin"), false);
+    assert.equal(hasRequiredRole(["business_employee"], "business_owner"), false);
+    assert.equal(hasRequiredRole(["business_owner"], "super_admin"), false);
+    assert.equal(hasRequiredRole(["super_admin"], "super_admin"), true);
+  });
+
+  it("selects highest-priority dashboard route for a user's roles", () => {
+    assert.equal(getPrimaryRole(["customer"]), "customer");
+    assert.equal(getDashboardPathForRoles(["customer"]), "/customer");
+    assert.equal(
+      getDashboardPathForRoles(["customer", "business_owner"]),
+      "/vendor"
+    );
+    assert.equal(
+      getDashboardPathForRoles(["business_owner", "super_admin"]),
+      "/admin"
+    );
+    assert.equal(getDashboardPathForRoles([]), "/unauthorized");
+  });
+});
+
+describe("Phase 1: Registration & login input validation", () => {
+  it("accepts valid customer registration and normalizes phone & email", () => {
+    const parsed = registerSchema.safeParse({
+      accountType: "customer",
+      fullName: "Anitha Reddy",
+      phone: "98765 43210",
+      email: "Anitha@Example.com",
+      password: "Password123!",
+      marketingOptIn: true,
+    });
+
+    assert.equal(parsed.success, true);
+    if (parsed.success && parsed.data.accountType === "customer") {
+      assert.equal(parsed.data.phone, "+919876543210");
+      assert.equal(parsed.data.email, "anitha@example.com");
+      assert.equal(parsed.data.marketingOptIn, true);
+    }
+  });
+
+  it("accepts valid business owner registration", () => {
+    const parsed = registerSchema.safeParse({
+      accountType: "business_owner",
+      fullName: "Ramesh Rao",
+      phone: "+919123456789",
+      email: "ramesh@kirana.in",
+      password: "StrongPass123",
+      businessName: "Ramesh Kirana Store",
+      categorySlug: "grocery",
+      city: "Korutla",
+      branchCount: 1,
+    });
+
+    assert.equal(parsed.success, true);
+  });
+
+  it("rejects unauthorized super_admin self-registration attempts", () => {
+    const parsed = registerSchema.safeParse({
+      accountType: "super_admin",
+      fullName: "Attacker",
+      phone: "9876543210",
+      email: "evil@example.com",
+      password: "Password123!",
+    });
+
+    assert.equal(parsed.success, false);
+  });
+
+  it("validates login credentials", () => {
+    assert.equal(
+      loginSchema.safeParse({ identifier: "9876543210", password: "Password123" })
+        .success,
+      true
+    );
+    assert.equal(
+      loginSchema.safeParse({ identifier: "a", password: "short" }).success,
+      false
+    );
+  });
+});
