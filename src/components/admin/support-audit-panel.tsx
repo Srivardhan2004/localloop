@@ -49,9 +49,27 @@ interface PilotConfig {
   require_admin_approval: boolean;
 }
 
+interface PlatformReleaseRecord {
+  id: string;
+  version: string;
+  title: string;
+  notes: string;
+  commitRef?: string | null;
+  dataPreserved: boolean;
+  deployedBy: string;
+  deployedAt: string;
+}
+
 export function SupportAuditPanel() {
   const [tickets, setTickets] = useState<TicketRow[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([]);
+  const [releaseHistory, setReleaseHistory] = useState<PlatformReleaseRecord[]>(
+    []
+  );
+  const [relVersion, setRelVersion] = useState("");
+  const [relTitle, setRelTitle] = useState("");
+  const [relNotes, setRelNotes] = useState("");
+  const [relCommit, setRelCommit] = useState("");
   const [pilotConfig, setPilotConfig] = useState<PilotConfig>({
     pilot_enabled: true,
     auto_approve_businesses: false,
@@ -78,6 +96,7 @@ export function SupportAuditPanel() {
         setError(null);
         setTickets(json.tickets ?? []);
         setAuditLogs(json.auditLogs ?? []);
+        setReleaseHistory(json.releaseHistory ?? []);
         if (json.pilotConfig) setPilotConfig(json.pilotConfig);
       }
     } catch {
@@ -102,6 +121,7 @@ export function SupportAuditPanel() {
           setMigrationMissing(false);
           setTickets(json.tickets ?? []);
           setAuditLogs(json.auditLogs ?? []);
+          setReleaseHistory(json.releaseHistory ?? []);
           if (json.pilotConfig) setPilotConfig(json.pilotConfig);
         }
       } catch {
@@ -114,6 +134,42 @@ export function SupportAuditPanel() {
       active = false;
     };
   }, []);
+
+  async function logPlatformRelease(e: React.FormEvent) {
+    e.preventDefault();
+    setBusyId("log_release");
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/admin/support", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "log_release",
+          version: relVersion,
+          title: relTitle,
+          notes: relNotes,
+          commitRef: relCommit,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? "Failed to log platform release.");
+      } else {
+        setReleaseHistory(json.releaseHistory ?? []);
+        setRelVersion("");
+        setRelTitle("");
+        setRelNotes("");
+        setRelCommit("");
+        setNotice("Platform application update recorded in Admin Portal.");
+        await refreshData();
+      }
+    } catch {
+      setError("Network error recording platform update.");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function savePilotSettings(e: React.FormEvent) {
     e.preventDefault();
@@ -299,6 +355,97 @@ export function SupportAuditPanel() {
               </Button>
             </div>
           </form>
+        </CardContent>
+      </Card>
+
+      {/* Platform App Releases & Data Preservation Log */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-semibold">
+                Platform App Updates &amp; Release History ({releaseHistory.length})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Pushing UI/code updates to GitHub &amp; Vercel updates the app while
+                keeping all existing Supabase businesses, stock, customers, and
+                bills untouched.
+              </p>
+            </div>
+            <Badge variant="success">Database Data Preserved Across Updates</Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form
+            onSubmit={logPlatformRelease}
+            className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/40 sm:grid-cols-2"
+          >
+            <Input
+              placeholder="Version (e.g. v1.2.0)"
+              value={relVersion}
+              onChange={(e) => setRelVersion(e.target.value)}
+              required
+            />
+            <Input
+              placeholder="Git commit / tag (optional, e.g. master)"
+              value={relCommit}
+              onChange={(e) => setRelCommit(e.target.value)}
+            />
+            <Input
+              placeholder="Update title (e.g. Added custom QR upload)"
+              value={relTitle}
+              onChange={(e) => setRelTitle(e.target.value)}
+              className="sm:col-span-2"
+              required
+            />
+            <Input
+              placeholder="Summary of changes..."
+              value={relNotes}
+              onChange={(e) => setRelNotes(e.target.value)}
+              className="sm:col-span-2"
+              required
+            />
+            <div className="sm:col-span-2 flex justify-end">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={busyId === "log_release" || migrationMissing}
+              >
+                {busyId === "log_release"
+                  ? "Recording Update..."
+                  : "Record App Update in Admin Portal"}
+              </Button>
+            </div>
+          </form>
+
+          <div className="space-y-2">
+            {releaseHistory.map((rel) => (
+              <div
+                key={rel.id}
+                className="rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="info">{rel.version}</Badge>
+                    <span className="font-semibold">{rel.title}</span>
+                    {rel.commitRef && (
+                      <Badge variant="default">{rel.commitRef}</Badge>
+                    )}
+                    {rel.dataPreserved && (
+                      <Badge variant="success">DB Preserved</Badge>
+                    )}
+                  </div>
+                  <span className="text-[11px] text-slate-500">
+                    {new Date(rel.deployedAt).toLocaleString("en-IN")} ·{" "}
+                    {rel.deployedBy}
+                  </span>
+                </div>
+                <p className="mt-1 text-slate-600 dark:text-slate-300">
+                  {rel.notes}
+                </p>
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
 

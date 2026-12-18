@@ -69,6 +69,9 @@ export function BusinessSettingsPanel({
     business.settings?.loyalty_enabled ?? true
   );
   const [upiId, setUpiId] = useState(business.settings?.upi_id ?? "");
+  const [upiQrImage, setUpiQrImage] = useState(
+    business.settings?.upi_qr_image ?? ""
+  );
   const [enabledModules, setEnabledModules] = useState<Record<string, boolean>>(
     business.settings?.enabled_modules ?? {}
   );
@@ -105,6 +108,7 @@ export function BusinessSettingsPanel({
           taxEnabled,
           loyaltyEnabled,
           upiId,
+          upiQrImage,
           enabledModules,
         }),
       });
@@ -269,6 +273,66 @@ export function BusinessSettingsPanel({
                 Shown as a scannable UPI QR code on POS checkout and customer
                 receipts for both you and your staff.
               </p>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/40">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <label className="text-sm font-medium">
+                    Upload Custom Merchant QR Image (Optional)
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    Upload your PhonePe / GPay / Paytm / BharatPe QR image (PNG,
+                    JPG, WEBP up to 300 KB). Shown to both you and staff at POS
+                    payment!
+                  </p>
+                </div>
+                {upiQrImage && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setUpiQrImage("")}
+                  >
+                    Remove QR Image
+                  </Button>
+                )}
+              </div>
+
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  if (file.size > 300 * 1024) {
+                    setError(
+                      "QR image must be under 300 KB. Please upload a cropped PNG/JPG."
+                    );
+                    return;
+                  }
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === "string") {
+                      setError(null);
+                      setUpiQrImage(reader.result);
+                    }
+                  };
+                  reader.readAsDataURL(file);
+                }}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-indigo-700"
+              />
+
+              {upiQrImage && (
+                <div className="pt-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={upiQrImage}
+                    alt="Uploaded Merchant Payment QR"
+                    className="h-36 w-36 rounded-xl border border-slate-300 bg-white object-contain p-1.5"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">

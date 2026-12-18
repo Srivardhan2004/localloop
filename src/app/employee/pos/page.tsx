@@ -155,6 +155,10 @@ export default async function EmployeePosPage() {
     null;
   const ownerUpiId =
     typeof empModules?.upi_id === "string" ? empModules.upi_id : null;
+  const ownerQrImage =
+    typeof empModules?.upi_qr_image === "string"
+      ? empModules.upi_qr_image
+      : null;
 
   return (
     <DashboardShell
@@ -169,6 +173,7 @@ export default async function EmployeePosPage() {
       <PosPanel
         businessName={assignment.business_name}
         ownerUpiId={ownerUpiId}
+        ownerQrImage={ownerQrImage}
         isOwner={false}
         sellableItems={sellableItems}
         initialSales={sales}

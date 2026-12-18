@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -269,6 +270,12 @@ export function BusinessApprovalsPanel({
                           ? "Hide Snapshot"
                           : "Inspect"}
                       </Button>
+                      <Link
+                        href={`/admin/businesses/${biz.id}`}
+                        className="inline-flex h-8 items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200"
+                      >
+                        Full Details
+                      </Link>
 
                       {biz.approval_status === "pending" && (
                         <>

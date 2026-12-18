@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { computePlatformAnalytics } from "../src/lib/admin/analytics.ts";
 import {
+  computeBusinessInspectionMetrics,
+  computeStaffSalesPerformance,
+} from "../src/lib/admin/inspection.ts";
+import {
   adminCustomerActionSchema,
+  createPlatformReleaseSchema,
   createSupportTicketSchema,
   updatePilotSettingsSchema,
   updateSupportTicketSchema,
@@ -96,5 +101,72 @@ describe("Phase 10: Super Admin Zod validators", () => {
       requireAdminApproval: true,
     });
     assert.equal(cfgOk.success, true);
+
+    const relOk = createPlatformReleaseSchema.safeParse({
+      mode: "log_release",
+      version: "v1.2.0",
+      title: "Custom merchant QR & Admin inspection",
+      notes: "Uploaded custom merchant QR and added business inspection dashboard.",
+      commitRef: "abc1234",
+    });
+    assert.equal(relOk.success, true);
+  });
+
+  it("computes business net worth, stock valuation, and per-staff sales totals", () => {
+    const metrics = computeBusinessInspectionMetrics({
+      batches: [
+        { qty_available: 10, qty_damaged: 1, purchase_cost: 100, selling_price: 150 },
+        { qty_available: 5, qty_damaged: 0, purchase_cost: 200, selling_price: 260 },
+      ],
+      purchases: [{ total_amount: 3000, paid_amount: 2500 }],
+      suppliersOutstanding: 500,
+      expensesTotal: 400,
+      sales: [
+        { total_amount: 1200, cogs_amount: 700, payment_status: "paid" },
+        { total_amount: 800, cogs_amount: 500, payment_status: "paid" },
+        { total_amount: 300, cogs_amount: 200, payment_status: "refunded" },
+      ],
+      refundsTotal: 100,
+    });
+
+    assert.equal(metrics.stockCostValue, 2000);
+    assert.equal(metrics.stockSellingValue, 2800);
+    assert.equal(metrics.netSalesRevenue, 1900);
+    assert.equal(metrics.grossProfit, 700);
+    assert.equal(metrics.estimatedNetProfit, 200);
+    assert.equal(metrics.estimatedNetWorth, 3000);
+
+    const staff = computeStaffSalesPerformance({
+      staff: [
+        {
+          id: "e1",
+          userId: "u1",
+          fullName: "Ravi Staff",
+          email: "ravi@example.com",
+          phone: null,
+          roleTitle: "Cashier",
+          status: "active",
+          branchName: "Main",
+        },
+      ],
+      sales: [
+        {
+          cashier_user_id: "u1",
+          total_amount: 1200,
+          payment_method: "upi",
+          payment_status: "paid",
+        },
+        {
+          cashier_user_id: "u1",
+          total_amount: 800,
+          payment_method: "cash",
+          payment_status: "paid",
+        },
+      ],
+    });
+    assert.equal(staff[0].billsCount, 2);
+    assert.equal(staff[0].revenueTotal, 2000);
+    assert.equal(staff[0].upiTotal, 1200);
+    assert.equal(staff[0].cashTotal, 800);
   });
 });

@@ -128,6 +128,7 @@ export default async function VendorPosPage() {
       <PosPanel
         businessName={primaryBusiness.name}
         ownerUpiId={primaryBusiness.settings?.upi_id ?? null}
+        ownerQrImage={primaryBusiness.settings?.upi_qr_image ?? null}
         isOwner={true}
         sellableItems={sellableItems}
         initialSales={sales}

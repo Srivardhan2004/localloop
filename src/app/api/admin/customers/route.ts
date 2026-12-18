@@ -4,7 +4,7 @@ import { hasRequiredRole } from "@/lib/auth/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminCustomerActionSchema } from "@/lib/validators/phase10";
 
-export async function GET() {
+export async function GET(request: Request) {
   const ctx = await getCurrentUserContext();
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -13,7 +13,104 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  const { searchParams } = new URL(request.url);
+  const customerId = searchParams.get("customerId")?.trim();
   const admin = createAdminClient();
+
+  if (customerId) {
+    const [custRes, linksRes] = await Promise.all([
+      admin
+        .from("customers")
+        .select(
+          "id, normalized_phone, marketing_opt_in, referral_code, created_at, user_profiles!customers_id_fkey(full_name, email, is_active)"
+        )
+        .eq("id", customerId)
+        .maybeSingle(),
+      admin
+        .from("customer_business_links")
+        .select(
+          "id, business_id, phone_e164, full_name, total_visits, total_spent, last_visit_at, marketing_consent, businesses(name, city)"
+        )
+        .eq("customer_user_id", customerId),
+    ]);
+
+    if (!custRes.data) {
+      return NextResponse.json(
+        { error: "Customer not found." },
+        { status: 404 }
+      );
+    }
+
+    const linkIds = (linksRes.data ?? []).map((l) => l.id);
+    const phone = custRes.data.normalized_phone;
+
+    const [salesByPhone, cardsRes] = await Promise.all([
+      phone
+        ? admin
+            .from("sales")
+            .select(
+              "id, bill_number, business_id, total_amount, payment_method, payment_status, sold_at, businesses(name), payments(id, amount, payment_method, reference_no, paid_at)"
+            )
+            .eq("customer_phone_e164", phone)
+            .order("sold_at", { ascending: false })
+            .limit(40)
+        : Promise.resolve({ data: [] }),
+      linkIds.length > 0
+        ? admin
+            .from("loyalty_cards")
+            .select(
+              "id, card_code, current_visits, points_balance, lifetime_points, businesses(name)"
+            )
+            .in("customer_link_id", linkIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    return NextResponse.json({
+      customer: custRes.data,
+      shops: (linksRes.data ?? []).map((l) => {
+        const biz = Array.isArray(l.businesses)
+          ? l.businesses[0]
+          : l.businesses;
+        return {
+          id: l.id,
+          businessId: l.business_id,
+          businessName: biz?.name ?? "Shop",
+          city: biz?.city ?? null,
+          totalVisits: l.total_visits,
+          totalSpent: Number(l.total_spent) || 0,
+          lastVisitAt: l.last_visit_at,
+        };
+      }),
+      orders: (salesByPhone.data ?? []).map((s) => {
+        const biz = Array.isArray(s.businesses)
+          ? s.businesses[0]
+          : s.businesses;
+        return {
+          id: s.id,
+          billNumber: s.bill_number,
+          businessName: biz?.name ?? "Shop",
+          totalAmount: Number(s.total_amount) || 0,
+          paymentMethod: s.payment_method,
+          paymentStatus: s.payment_status,
+          soldAt: s.sold_at,
+          payments: s.payments ?? [],
+        };
+      }),
+      loyaltyCards: (cardsRes.data ?? []).map((c) => {
+        const biz = Array.isArray(c.businesses)
+          ? c.businesses[0]
+          : c.businesses;
+        return {
+          id: c.id,
+          cardCode: c.card_code,
+          businessName: biz?.name ?? "Shop",
+          currentVisits: c.current_visits,
+          pointsBalance: c.points_balance,
+          lifetimePoints: c.lifetime_points,
+        };
+      }),
+    });
+  }
   const [customersRes, linksRes, cardsRes] = await Promise.all([
     admin
       .from("customers")

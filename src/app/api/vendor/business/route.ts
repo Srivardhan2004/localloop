@@ -101,7 +101,7 @@ export async function PATCH(request: Request) {
   if (typeof data.loyaltyEnabled === "boolean") {
     settingsPatch.loyalty_enabled = data.loyaltyEnabled;
   }
-  if (data.enabledModules || data.upiId !== undefined) {
+  if (data.enabledModules || data.upiId !== undefined || data.upiQrImage !== undefined) {
     const existingModules =
       (business.settings?.enabled_modules as Record<string, unknown>) ?? {};
     const nextModules: Record<string, unknown> = {
@@ -114,6 +114,14 @@ export async function PATCH(request: Request) {
       delete nextModules.upi_id;
     } else if (business.settings?.upi_id) {
       nextModules.upi_id = business.settings.upi_id;
+    }
+
+    if (data.upiQrImage) {
+      nextModules.upi_qr_image = data.upiQrImage;
+    } else if (data.upiQrImage === "") {
+      delete nextModules.upi_qr_image;
+    } else if (business.settings?.upi_qr_image) {
+      nextModules.upi_qr_image = business.settings.upi_qr_image;
     }
     settingsPatch.enabled_modules = nextModules;
   }
@@ -185,6 +193,9 @@ export async function PUT(request: Request) {
     ...(business.settings?.enabled_modules ?? {}),
     upi_id: parsed.data.upiId,
   };
+  if (business.settings?.upi_qr_image) {
+    nextModules.upi_qr_image = business.settings.upi_qr_image;
+  }
 
   const { error } = await supabase.from("business_settings").upsert({
     business_id: business.id,

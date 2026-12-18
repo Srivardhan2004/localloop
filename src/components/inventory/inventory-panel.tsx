@@ -96,6 +96,7 @@ export function InventoryPanel({
   // Excel / CSV Import State
   const [importRows, setImportRows] = useState<ParsedImportRow[]>([]);
   const [importErrors, setImportErrors] = useState<string[]>([]);
+  const [pastedCsv, setPastedCsv] = useState("");
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -980,6 +981,36 @@ export function InventoryPanel({
               className="block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-950 dark:file:text-indigo-300"
             />
 
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+              <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                Or paste CSV directly (supports{" "}
+                <code>Code,Product,Category,Qty on hand,Selling / unit</code> as
+                well as full template columns):
+              </p>
+              <textarea
+                rows={4}
+                value={pastedCsv}
+                onChange={(e) => setPastedCsv(e.target.value)}
+                placeholder={`Code,Product,Category,Qty on hand,Selling / unit\n2FT-1INCH-GOLD-PATTI,2 ft 1inch gold patti,Other,46 PCS,100`}
+                className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs font-mono dark:border-slate-800 dark:bg-slate-950"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (!pastedCsv.trim()) return;
+                  setError(null);
+                  const rawRows = parseCsvRows(pastedCsv);
+                  const parsed = mapSpreadsheetRowsToProducts(rawRows);
+                  setImportRows(parsed.items);
+                  setImportErrors(parsed.errors);
+                }}
+              >
+                Preview Pasted CSV
+              </Button>
+            </div>
+
             {importErrors.length > 0 && (
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
                 {importErrors.map((err) => (
@@ -1023,6 +1054,12 @@ export function InventoryPanel({
                     </tbody>
                   </table>
                 </div>
+                {importRows.length > 25 && (
+                  <p className="text-xs text-slate-500">
+                    Showing first 25 of {importRows.length} parsed products. All{" "}
+                    {importRows.length} products will be imported.
+                  </p>
+                )}
 
                 <Button onClick={handleCommitImport} disabled={busy}>
                   {busy

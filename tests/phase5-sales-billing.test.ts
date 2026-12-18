@@ -5,7 +5,11 @@ import {
   computeSalesProfitSummary,
   computeSaleTotals,
 } from "../src/lib/sales/billing.ts";
-import { buildUpiPaymentUri, isValidUpiId } from "../src/lib/sales/upi.ts";
+import {
+  buildUpiPaymentUri,
+  isValidQrImageDataUrl,
+  isValidUpiId,
+} from "../src/lib/sales/upi.ts";
 import {
   createSaleSchema,
   refundSaleSchema,
@@ -204,5 +208,16 @@ describe("Phase 5: POS & refund Zod validation", () => {
     assert.match(uri, /pa=srisai\.kirana%40okaxis/);
     assert.match(uri, /am=1250\.00/);
     assert.match(uri, /cu=INR/);
+
+    assert.equal(isValidQrImageDataUrl(""), true);
+    assert.equal(
+      isValidQrImageDataUrl("data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="),
+      true
+    );
+    assert.equal(
+      isValidQrImageDataUrl("data:image/svg+xml;base64,PHN2Zz4="),
+      false
+    );
+    assert.equal(isValidQrImageDataUrl("https://evil.example/qr.png"), false);
   });
 });

@@ -29,3 +29,11 @@ export const updatePilotSettingsSchema = z.object({
   defaultDailyMessageLimit: z.coerce.number().int().min(10).max(10000),
   requireAdminApproval: z.boolean(),
 });
+
+export const createPlatformReleaseSchema = z.object({
+  mode: z.literal("log_release"),
+  version: z.string().trim().min(2, "Version tag is required (e.g. v1.2.0).").max(32),
+  title: z.string().trim().min(3, "Release title is required.").max(140),
+  notes: z.string().trim().min(5, "Release summary notes are required.").max(1000),
+  commitRef: z.string().trim().max(64).optional().default(""),
+});

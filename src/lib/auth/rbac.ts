@@ -14,6 +14,7 @@ export interface BusinessSettingsSummary {
   tax_enabled: boolean;
   loyalty_enabled: boolean;
   upi_id: string | null;
+  upi_qr_image: string | null;
   enabled_modules: Record<string, boolean>;
 }
 
@@ -162,6 +163,12 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
                 ?.upi_id === "string"
                 ? ((settingsRow.enabled_modules as Record<string, unknown>)
                     .upi_id as string)
+                : null,
+            upi_qr_image:
+              typeof (settingsRow.enabled_modules as Record<string, unknown>)
+                ?.upi_qr_image === "string"
+                ? ((settingsRow.enabled_modules as Record<string, unknown>)
+                    .upi_qr_image as string)
                 : null,
             enabled_modules: Object.fromEntries(
               Object.entries(

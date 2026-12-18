@@ -1,7 +1,15 @@
 const UPI_REGEX = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9]{2,32}$/;
+const QR_DATA_URL_REGEX = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i;
 
 export function isValidUpiId(value: string): boolean {
   return UPI_REGEX.test(value.trim());
+}
+
+export function isValidQrImageDataUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (trimmed.length > 450_000) return false;
+  return QR_DATA_URL_REGEX.test(trimmed);
 }
 
 export function buildUpiPaymentUri(params: {

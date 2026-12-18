@@ -75,7 +75,8 @@ function normalizeHeader(value: unknown): string {
   return String(value ?? "")
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_");
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
 }
 
 function parseNumberCell(value: unknown): number {
@@ -88,6 +89,32 @@ function parseNumberCell(value: unknown): number {
   if (!cleaned) return 0;
   const num = Number(cleaned);
   return Number.isFinite(num) ? num : 0;
+}
+
+/**
+ * Parses quantity cells that may contain both number and unit, e.g. "46 PCS" or "1,128 SQFT".
+ */
+export function parseQuantityAndUnit(value: unknown): {
+  quantity: number;
+  unit: string | null;
+} {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return { quantity: value, unit: null };
+  }
+  const raw = String(value ?? "").trim();
+  if (!raw) return { quantity: 0, unit: null };
+
+  const match = raw.match(/^([\d,]+(?:\.\d+)?)\s*([a-zA-Z][a-zA-Z0-9./_-]{0,23})?$/);
+  if (match) {
+    const qty = Number(match[1].replace(/,/g, ""));
+    const unit = match[2] ? match[2].trim().toLowerCase() : null;
+    return {
+      quantity: Number.isFinite(qty) ? qty : 0,
+      unit,
+    };
+  }
+
+  return { quantity: parseNumberCell(raw), unit: null };
 }
 
 export function parseFlexibleDateCell(value: unknown): string | null {
@@ -119,9 +146,14 @@ export function parseFlexibleDateCell(value: unknown): string | null {
 
 const HEADER_ALIASES: Record<string, keyof ParsedImportRow> = {
   product_name: "name",
+  product: "name",
   name: "name",
   item_name: "name",
+  item: "name",
   sku: "sku",
+  code: "sku",
+  item_code: "sku",
+  product_code: "sku",
   barcode: "barcode",
   category: "category",
   brand: "brand",
@@ -140,10 +172,18 @@ const HEADER_ALIASES: Record<string, keyof ParsedImportRow> = {
   cost: "purchaseCost",
   mrp: "mrp",
   selling_price: "sellingPrice",
+  selling_unit: "sellingPrice",
+  selling_per_unit: "sellingPrice",
+  unit_price: "sellingPrice",
+  rate: "sellingPrice",
   price: "sellingPrice",
   sale_price: "sellingPrice",
   quantity: "quantity",
   qty: "quantity",
+  qty_on_hand: "quantity",
+  quantity_on_hand: "quantity",
+  qty_available: "quantity",
+  on_hand: "quantity",
   stock: "quantity",
   stock_purchased: "quantity",
   expiry_date: "expiryDate",
@@ -192,16 +232,23 @@ export function mapSpreadsheetRowsToProducts(
       expiryDate: null,
     };
 
+    let hasExplicitUnit = false;
+
     for (let c = 0; c < headers.length; c += 1) {
       const target = HEADER_ALIASES[headers[c]];
       if (!target) continue;
       const cell = rawRow[c];
 
-      if (
+      if (target === "quantity") {
+        const parsedQty = parseQuantityAndUnit(cell);
+        record.quantity = parsedQty.quantity;
+        if (parsedQty.unit && !hasExplicitUnit) {
+          record.unit = parsedQty.unit;
+        }
+      } else if (
         target === "purchaseCost" ||
         target === "mrp" ||
-        target === "sellingPrice" ||
-        target === "quantity"
+        target === "sellingPrice"
       ) {
         record[target] = parseNumberCell(cell);
       } else if (target === "expiryDate") {
@@ -210,6 +257,7 @@ export function mapSpreadsheetRowsToProducts(
         const strVal = String(cell ?? "").trim();
         if (strVal) {
           record[target] = strVal;
+          if (target === "unit") hasExplicitUnit = true;
         }
       }
     }
@@ -221,6 +269,9 @@ export function mapSpreadsheetRowsToProducts(
 
     if (record.sellingPrice <= 0 && record.mrp > 0) {
       record.sellingPrice = record.mrp;
+    }
+    if (record.mrp <= 0 && record.sellingPrice > 0) {
+      record.mrp = record.sellingPrice;
     }
 
     items.push(record);

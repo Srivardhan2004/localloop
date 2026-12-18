@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { normalizeIndianPhone } from "../auth/phone.ts";
-import { isValidUpiId } from "../sales/upi.ts";
+import { isValidQrImageDataUrl, isValidUpiId } from "../sales/upi.ts";
 
 const optionalNormalizedPhone = z
   .string()
@@ -55,6 +55,12 @@ export const updateBusinessProfileSchema = z.object({
     .default("")
     .refine((v) => v === "" || isValidUpiId(v), {
       message: "Enter a valid UPI ID (e.g., yourshop@okaxis or 9876543210@ybl).",
+    }),
+  upiQrImage: z
+    .string()
+    .optional()
+    .refine((v) => v === undefined || isValidQrImageDataUrl(v), {
+      message: "Custom QR image must be a PNG, JPG, or WEBP under 300 KB.",
     }),
   enabledModules: z.record(z.string(), z.boolean()).optional(),
 });

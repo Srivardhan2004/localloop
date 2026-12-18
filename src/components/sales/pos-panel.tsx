@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -85,6 +86,7 @@ function formatInr(amount: number): string {
 export function PosPanel({
   businessName,
   ownerUpiId = null,
+  ownerQrImage = null,
   isOwner = false,
   sellableItems,
   initialSales,
@@ -95,6 +97,7 @@ export function PosPanel({
 }: {
   businessName: string;
   ownerUpiId?: string | null;
+  ownerQrImage?: string | null;
   isOwner?: boolean;
   sellableItems: PosSellableItem[];
   initialSales: SaleHistoryRow[];
@@ -109,6 +112,9 @@ export function PosPanel({
   const [sales, setSales] = useState<SaleHistoryRow[]>(initialSales);
   const [summary, setSummary] = useState<SalesProfitSummary>(initialSummary);
   const [upiId, setUpiId] = useState<string>(ownerUpiId ?? "");
+  const [qrMode, setQrMode] = useState<"custom" | "upi">(
+    ownerQrImage ? "custom" : "upi"
+  );
   const [editingUpi, setEditingUpi] = useState(false);
   const [upiDraft, setUpiDraft] = useState<string>(ownerUpiId ?? "");
   const [savingUpi, setSavingUpi] = useState(false);
@@ -612,9 +618,17 @@ export function PosPanel({
       </div>
 
       {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <Link
+            href={`/pos/payment-failed?returnTo=${encodeURIComponent(isOwner ? "/vendor/pos" : "/employee/pos")}&amount=${grandTotal}&business=${encodeURIComponent(businessName)}&reason=${encodeURIComponent(error)}`}
+            className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+          >
+            Open Payment Failed / Try Again
+          </Link>
         </div>
       )}
 
@@ -701,20 +715,32 @@ export function PosPanel({
               </div>
             </div>
 
-            {receiptSale.payment_method === "upi" && upiId.trim() && (
+            {receiptSale.payment_method === "upi" &&
+              (ownerQrImage || upiId.trim()) && (
               <div className="flex flex-wrap items-center gap-4 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 dark:border-indigo-900 dark:bg-indigo-950/20">
-                <QrCodeImage
-                  value={buildUpiPaymentUri({
-                    upiId,
-                    businessName,
-                    amount: receiptSale.total_amount,
-                    note: receiptSale.bill_number,
-                  })}
-                  size={120}
-                />
+                {qrMode === "custom" && ownerQrImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={ownerQrImage}
+                    alt={`${businessName} merchant QR`}
+                    className="h-[120px] w-[120px] rounded-lg border border-slate-200 bg-white object-contain p-1"
+                  />
+                ) : (
+                  <QrCodeImage
+                    value={buildUpiPaymentUri({
+                      upiId,
+                      businessName,
+                      amount: receiptSale.total_amount,
+                      note: receiptSale.bill_number,
+                    })}
+                    size={120}
+                  />
+                )}
                 <div className="space-y-1 text-xs">
                   <p className="font-semibold text-indigo-900 dark:text-indigo-200">
-                    Business Owner UPI Payment QR
+                    {qrMode === "custom" && ownerQrImage
+                      ? "Business Owner Custom Merchant QR"
+                      : "Business Owner UPI Payment QR"}
                   </p>
                   <p className="text-slate-600 dark:text-slate-300">
                     Scan with GPay / PhonePe / Paytm to pay{" "}
@@ -723,8 +749,13 @@ export function PosPanel({
                     </span>
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    Payee: <span className="font-medium">{businessName}</span> ·
-                    UPI ID: <code>{upiId}</code>
+                    Payee: <span className="font-medium">{businessName}</span>
+                    {upiId.trim() ? (
+                      <>
+                        {" "}
+                        · UPI ID: <code>{upiId}</code>
+                      </>
+                    ) : null}
                   </p>
                 </div>
               </div>
@@ -1087,95 +1118,164 @@ export function PosPanel({
 
               {paymentMethod === "upi" && (
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 text-xs dark:border-indigo-900 dark:bg-indigo-950/20">
-                  {upiId.trim() && !editingUpi ? (
-                    <div className="flex flex-wrap items-center gap-3">
-                      <QrCodeImage
-                        value={buildUpiPaymentUri({
-                          upiId,
-                          businessName,
-                          amount: grandTotal,
-                          note: `Bill at ${businessName}`,
-                        })}
-                        size={128}
-                      />
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <p className="font-semibold text-indigo-900 dark:text-indigo-200">
-                          Scan Owner UPI QR to Pay {formatInr(grandTotal)}
-                        </p>
-                        <p className="truncate text-slate-600 dark:text-slate-300">
-                          UPI ID: <code>{upiId}</code>
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          Customer scans QR to transfer directly to owner UPI.
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {(ownerQrImage || upiId.trim()) && !editingUpi ? (
+                    <div className="space-y-2.5">
+                      {ownerQrImage && upiId.trim() && (
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setShowLargeQr((v) => !v)}
-                            className="rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                            onClick={() => setQrMode("custom")}
+                            className={`rounded-md px-2 py-1 text-[11px] font-semibold ${
+                              qrMode === "custom"
+                                ? "bg-indigo-600 text-white"
+                                : "border border-indigo-200 bg-white text-indigo-700"
+                            }`}
                           >
-                            {showLargeQr
-                              ? "Minimize Business QR"
-                              : "Open Business QR Code"}
+                            Owner Uploaded QR
                           </button>
-                          {isOwner && (
+                          <button
+                            type="button"
+                            onClick={() => setQrMode("upi")}
+                            className={`rounded-md px-2 py-1 text-[11px] font-semibold ${
+                              qrMode === "upi"
+                                ? "bg-indigo-600 text-white"
+                                : "border border-indigo-200 bg-white text-indigo-700"
+                            }`}
+                          >
+                            Dynamic Amount UPI QR
+                          </button>
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-3">
+                        {qrMode === "custom" && ownerQrImage ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={ownerQrImage}
+                            alt={`${businessName} merchant QR`}
+                            className="h-[128px] w-[128px] rounded-lg border border-slate-200 bg-white object-contain p-1"
+                          />
+                        ) : (
+                          <QrCodeImage
+                            value={buildUpiPaymentUri({
+                              upiId,
+                              businessName,
+                              amount: grandTotal,
+                              note: `Bill at ${businessName}`,
+                            })}
+                            size={128}
+                          />
+                        )}
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="font-semibold text-indigo-900 dark:text-indigo-200">
+                            Scan Owner QR to Pay {formatInr(grandTotal)}
+                          </p>
+                          {upiId.trim() && (
+                            <p className="truncate text-slate-600 dark:text-slate-300">
+                              UPI ID: <code>{upiId}</code>
+                            </p>
+                          )}
+                          <p className="text-[11px] text-slate-500">
+                            Customer scans QR to transfer directly to{" "}
+                            {businessName}&apos;s bank/UPI account. After checking
+                            payment receipt on owner&apos;s phone/soundbox, confirm
+                            below or click Payment Failed.
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
                             <button
                               type="button"
-                              onClick={() => {
-                                setUpiDraft(upiId);
-                                setEditingUpi(true);
-                              }}
-                              className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                              onClick={() => setShowLargeQr((v) => !v)}
+                              className="rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
                             >
-                              Change Shop UPI ID
+                              {showLargeQr
+                                ? "Minimize Business QR"
+                                : "Open Business QR Code"}
                             </button>
-                          )}
-                        </div>
-                        {showLargeQr && (
-                          <div className="mt-2 rounded-xl border border-indigo-300 bg-white p-3 text-center dark:border-indigo-700 dark:bg-slate-900">
-                            <div className="inline-block">
-                              <QrCodeImage
-                                value={buildUpiPaymentUri({
-                                  upiId,
-                                  businessName,
-                                  amount: grandTotal,
-                                  note: `Bill at ${businessName}`,
-                                })}
-                                size={220}
-                              />
-                            </div>
-                            <p className="mt-1 text-xs font-bold">
-                              Pay {formatInr(grandTotal)} to {businessName}
-                            </p>
-                            <p className="text-[11px] text-slate-500">
-                              UPI: {upiId}
-                            </p>
+                            {isOwner && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setUpiDraft(upiId);
+                                  setEditingUpi(true);
+                                }}
+                                className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                              >
+                                {upiId.trim() ? "Change UPI ID" : "Add UPI ID"}
+                              </button>
+                            )}
+                            {isOwner && (
+                              <Link
+                                href="/vendor/settings"
+                                className="text-[11px] font-semibold text-slate-600 hover:underline dark:text-slate-300"
+                              >
+                                Upload QR Image
+                              </Link>
+                            )}
                           </div>
-                        )}
-                        <label className="mt-2 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 cursor-pointer dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
-                          <input
-                            type="checkbox"
-                            checked={upiConfirmed}
-                            onChange={(e) => setUpiConfirmed(e.target.checked)}
-                          />
-                          Confirm UPI Payment of {formatInr(grandTotal)} Received
-                        </label>
+                          {showLargeQr && (
+                            <div className="mt-2 rounded-xl border border-indigo-300 bg-white p-3 text-center dark:border-indigo-700 dark:bg-slate-900">
+                              <div className="inline-block">
+                                {qrMode === "custom" && ownerQrImage ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={ownerQrImage}
+                                    alt={`${businessName} merchant QR`}
+                                    className="mx-auto h-[220px] w-[220px] rounded-lg border border-slate-200 bg-white object-contain p-1"
+                                  />
+                                ) : (
+                                  <QrCodeImage
+                                    value={buildUpiPaymentUri({
+                                      upiId,
+                                      businessName,
+                                      amount: grandTotal,
+                                      note: `Bill at ${businessName}`,
+                                    })}
+                                    size={220}
+                                  />
+                                )}
+                              </div>
+                              <p className="mt-1 text-xs font-bold">
+                                Pay {formatInr(grandTotal)} to {businessName}
+                              </p>
+                              {upiId.trim() && (
+                                <p className="text-[11px] text-slate-500">
+                                  UPI: {upiId}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <label className="flex flex-1 items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 cursor-pointer dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                              <input
+                                type="checkbox"
+                                checked={upiConfirmed}
+                                onChange={(e) => setUpiConfirmed(e.target.checked)}
+                              />
+                              Confirm UPI Payment of {formatInr(grandTotal)} Received
+                            </label>
+                            <Link
+                              href={`/pos/payment-failed?returnTo=${encodeURIComponent(isOwner ? "/vendor/pos" : "/employee/pos")}&amount=${grandTotal}&business=${encodeURIComponent(businessName)}&reason=${encodeURIComponent("UPI QR payment failed, timed out, or was not received in merchant account.")}`}
+                              className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
+                            >
+                              Payment Failed
+                            </Link>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   ) : (
                     <div className="space-y-2">
                       <p className="font-semibold text-slate-700 dark:text-slate-200">
                         {isOwner
-                          ? "Set Business Owner UPI ID to show Payment QR"
-                          : "Business Owner UPI ID is not configured yet (ask owner to add it in Settings)."}
+                          ? "Set Business Owner UPI ID or upload a Custom Merchant QR in Settings"
+                          : "Business Owner UPI ID / QR is not configured yet (ask owner to add it in Settings)."}
                       </p>
                       {isOwner && (
-                        <div className="flex gap-1.5">
+                        <div className="flex flex-wrap gap-1.5">
                           <Input
                             value={upiDraft}
                             onChange={(e) => setUpiDraft(e.target.value)}
                             placeholder="e.g., yourshop@okaxis"
-                            className="h-8 text-xs"
+                            className="h-8 flex-1 text-xs"
                           />
                           <Button
                             type="button"
@@ -1205,6 +1305,12 @@ export function PosPanel({
                           >
                             {savingUpi ? "Saving..." : "Save QR"}
                           </Button>
+                          <Link
+                            href="/vendor/settings"
+                            className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            Upload QR Image
+                          </Link>
                         </div>
                       )}
                     </div>
@@ -1237,7 +1343,9 @@ export function PosPanel({
                 disabled={
                   busy ||
                   cart.length === 0 ||
-                  (paymentMethod === "upi" && Boolean(upiId.trim()) && !upiConfirmed)
+                  (paymentMethod === "upi" &&
+                    Boolean(ownerQrImage || upiId.trim()) &&
+                    !upiConfirmed)
                 }
               >
                 {busy

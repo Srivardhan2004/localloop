@@ -154,6 +154,30 @@ describe("Phase 3: CSV & Excel import parsing", () => {
     assert.equal(parsed.items[0].name, "Basmati Rice, Premium");
     assert.equal(parsed.errors.length, 1);
   });
+
+  it("parses Code,Product,Category,Qty on hand,Selling / unit CSV with embedded units & formatted numbers", () => {
+    const csv = [
+      "Code,Product,Category,Qty on hand,Selling / unit",
+      "2FT-1INCH-GOLD-PATTI,2 ft 1inch gold patti,Other,46 PCS,100",
+      'ALL-MIX-2/4,Floor tiles 2/4,Other,"1,128 SQFT",55',
+      '1095-D,"kitchen, Bathroom wall tiles 12*18",Other,9 BOX,280',
+      "GANAPATHI-2X2,Ganapathi -2x2,Other,0 PCS,1500",
+    ].join("\n");
+
+    const parsed = mapSpreadsheetRowsToProducts(parseCsvRows(csv));
+    assert.equal(parsed.errors.length, 0);
+    assert.equal(parsed.items.length, 4);
+    assert.equal(parsed.items[0].sku, "2FT-1INCH-GOLD-PATTI");
+    assert.equal(parsed.items[0].quantity, 46);
+    assert.equal(parsed.items[0].unit, "pcs");
+    assert.equal(parsed.items[0].sellingPrice, 100);
+    assert.equal(parsed.items[0].mrp, 100);
+    assert.equal(parsed.items[1].quantity, 1128);
+    assert.equal(parsed.items[1].unit, "sqft");
+    assert.equal(parsed.items[2].name, "kitchen, Bathroom wall tiles 12*18");
+    assert.equal(parsed.items[2].unit, "box");
+    assert.equal(parsed.items[3].quantity, 0);
+  });
 });
 
 describe("Phase 3: Inventory input validation", () => {
