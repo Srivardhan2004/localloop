@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
 import { normalizeIndianPhone } from "@/lib/auth/phone";
+import {
+  getMsg91Status,
+  sendMsg91EmailOtp,
+  sendMsg91SmsOtp,
+  verifyMsg91EmailOtp,
+  verifyMsg91SmsOtp,
+} from "@/lib/messaging/msg91";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
@@ -17,18 +24,22 @@ function maskEmail(email: string): string {
   return `${prefix}***${suffix}@${domain}`;
 }
 
-async function resolveAccountByIdentifier(identifier: string): Promise<{
-  ok: true;
-  userId: string;
-  email: string;
-} | { ok: false; status: number; error: string }> {
+function maskPhone(phoneE164: string): string {
+  if (phoneE164.length < 6) return "***";
+  return `${phoneE164.slice(0, 4)}****${phoneE164.slice(-4)}`;
+}
+
+async function resolveAccountByIdentifier(identifier: string): Promise<
+  | { ok: true; userId: string; email: string; phoneE164: string | null }
+  | { ok: false; status: number; error: string }
+> {
   const admin = createAdminClient();
 
   if (identifier.includes("@")) {
     const cleanEmail = identifier.trim().toLowerCase();
     const { data: profile } = await admin
       .from("user_profiles")
-      .select("id, email, is_active")
+      .select("id, email, phone_e164, is_active")
       .ilike("email", cleanEmail)
       .maybeSingle();
 
@@ -46,7 +57,12 @@ async function resolveAccountByIdentifier(identifier: string): Promise<{
         error: "This account is deactivated. Contact support.",
       };
     }
-    return { ok: true, userId: profile.id, email: profile.email };
+    return {
+      ok: true,
+      userId: profile.id,
+      email: profile.email,
+      phoneE164: profile.phone_e164 ?? null,
+    };
   }
 
   const normalizedPhone = normalizeIndianPhone(identifier);
@@ -60,7 +76,7 @@ async function resolveAccountByIdentifier(identifier: string): Promise<{
 
   const { data: profile } = await admin
     .from("user_profiles")
-    .select("id, email, is_active")
+    .select("id, email, phone_e164, is_active")
     .eq("phone_e164", normalizedPhone)
     .maybeSingle();
 
@@ -79,7 +95,12 @@ async function resolveAccountByIdentifier(identifier: string): Promise<{
     };
   }
 
-  return { ok: true, userId: profile.id, email: profile.email };
+  return {
+    ok: true,
+    userId: profile.id,
+    email: profile.email,
+    phoneE164: profile.phone_e164 ?? normalizedPhone,
+  };
 }
 
 export async function POST(request: Request) {
@@ -126,6 +147,45 @@ export async function POST(request: Request) {
       );
     }
 
+    if (parsed.data.channel === "sms") {
+      if (!resolved.phoneE164) {
+        return NextResponse.json(
+          { error: "No mobile number linked to this account. Use Email OTP." },
+          { status: 400 }
+        );
+      }
+      const smsRes = await sendMsg91SmsOtp({
+        phoneE164: resolved.phoneE164,
+        otpLength: 6,
+        otpExpiryMinutes: 10,
+      });
+      if (!smsRes.ok) {
+        return NextResponse.json({ error: smsRes.message }, { status: 400 });
+      }
+      return NextResponse.json({
+        ok: true,
+        channel: "sms",
+        maskedDestination: maskPhone(resolved.phoneE164),
+        message: `6-digit SMS OTP sent to ${maskPhone(resolved.phoneE164)} via MSG91.`,
+      });
+    }
+
+    if (getMsg91Status().emailOtpConfigured) {
+      const emailRes = await sendMsg91EmailOtp({
+        purpose: "reset",
+        email: resolved.email,
+      });
+      if (!emailRes.ok) {
+        return NextResponse.json({ error: emailRes.message }, { status: 400 });
+      }
+      return NextResponse.json({
+        ok: true,
+        channel: "email",
+        maskedDestination: maskEmail(resolved.email),
+        message: `6-digit Email OTP sent to ${maskEmail(resolved.email)} via MSG91.`,
+      });
+    }
+
     const supabase = await createClient();
     const { error: otpErr } = await supabase.auth.signInWithOtp({
       email: resolved.email,
@@ -141,7 +201,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      maskedEmail: maskEmail(resolved.email),
+      channel: "email",
+      maskedDestination: maskEmail(resolved.email),
       message: `6-digit verification code sent to ${maskEmail(resolved.email)}.`,
     });
   }
@@ -164,26 +225,54 @@ export async function POST(request: Request) {
     }
 
     const supabase = await createClient();
-    const { data: otpData, error: verifyErr } = await supabase.auth.verifyOtp({
-      email: resolved.email,
-      token: parsed.data.otp,
-      type: "email",
-    });
 
-    if (verifyErr || !otpData.user) {
-      return NextResponse.json(
-        {
-          error:
-            verifyErr?.message ||
-            "Invalid or expired 6-digit verification code.",
-        },
-        { status: 400 }
-      );
+    if (parsed.data.channel === "sms") {
+      if (!resolved.phoneE164) {
+        return NextResponse.json(
+          { error: "No mobile number linked to this account." },
+          { status: 400 }
+        );
+      }
+      const smsVerify = await verifyMsg91SmsOtp({
+        phoneE164: resolved.phoneE164,
+        otp: parsed.data.otp,
+      });
+      if (!smsVerify.ok) {
+        return NextResponse.json({ error: smsVerify.message }, { status: 400 });
+      }
+    } else if (getMsg91Status().emailOtpConfigured) {
+      const emailVerify = await verifyMsg91EmailOtp({
+        purpose: "reset",
+        email: resolved.email,
+        otp: parsed.data.otp,
+      });
+      if (!emailVerify.ok) {
+        return NextResponse.json(
+          { error: emailVerify.message },
+          { status: 400 }
+        );
+      }
+    } else {
+      const { data: otpData, error: verifyErr } = await supabase.auth.verifyOtp({
+        email: resolved.email,
+        token: parsed.data.otp,
+        type: "email",
+      });
+      if (verifyErr || !otpData.user) {
+        return NextResponse.json(
+          {
+            error:
+              verifyErr?.message ||
+              "Invalid or expired 6-digit verification code.",
+          },
+          { status: 400 }
+        );
+      }
     }
 
     const admin = createAdminClient();
     const { error: updErr } = await admin.auth.admin.updateUserById(
-      otpData.user.id,
+      resolved.userId,
       { password: parsed.data.newPassword, email_confirm: true }
     );
 
@@ -195,11 +284,11 @@ export async function POST(request: Request) {
     }
 
     await admin.from("audit_logs").insert({
-      actor_user_id: otpData.user.id,
+      actor_user_id: resolved.userId,
       action: "auth.password_reset",
       entity_type: "user",
-      entity_id: otpData.user.id,
-      metadata: { method: "email_otp" },
+      entity_id: resolved.userId,
+      metadata: { method: parsed.data.channel },
     });
 
     await supabase.auth.signOut();

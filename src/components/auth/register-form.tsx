@@ -31,6 +31,7 @@ export function RegisterForm({
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [otpChannel, setOtpChannel] = useState<"email" | "sms">("sms");
   const [otp, setOtp] = useState("");
   const [otpSending, setOtpSending] = useState(false);
   const [otpStatus, setOtpStatus] = useState<string | null>(null);
@@ -84,11 +85,16 @@ export function RegisterForm({
     };
   }, [categorySlug]);
 
-  async function handleSendOtp() {
+  async function handleSendOtp(channel: "sms" | "email") {
     setError(null);
     setOtpStatus(null);
-    if (!email.trim()) {
-      setError("Enter your email address before requesting a verification code.");
+    setOtpChannel(channel);
+    if (channel === "email" && !email.trim()) {
+      setError("Enter your email address before requesting Email OTP.");
+      return;
+    }
+    if (channel === "sms" && !phone.trim()) {
+      setError("Enter your 10-digit Indian mobile number before requesting SMS OTP.");
       return;
     }
     setOtpSending(true);
@@ -97,9 +103,9 @@ export function RegisterForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email,
+          email: email.trim() ? email : undefined,
           phone: phone.trim() ? phone : undefined,
-          channel: "email",
+          channel,
         }),
       });
       const data = (await res.json()) as { error?: string; message?: string };
@@ -108,7 +114,7 @@ export function RegisterForm({
         return;
       }
       setOtpStatus(
-        data.message ?? "6-digit verification code sent to your email."
+        data.message ?? `6-digit ${channel.toUpperCase()} OTP sent.`
       );
     } catch {
       setError("Network error while sending OTP.");
@@ -130,6 +136,7 @@ export function RegisterForm({
               fullName,
               phone,
               email,
+              otpChannel,
               otp,
               password,
               marketingOptIn,
@@ -139,6 +146,7 @@ export function RegisterForm({
               fullName,
               phone,
               email,
+              otpChannel,
               otp,
               password,
               businessName,
@@ -259,23 +267,35 @@ export function RegisterForm({
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
             Email address
           </label>
-          <div className="flex gap-2">
-            <Input
-              type="email"
-              placeholder="name@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
+          <Input
+            type="email"
+            placeholder="name@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+          <div className="flex flex-wrap gap-2 pt-1">
             <Button
               type="button"
-              variant="outline"
+              variant={otpChannel === "sms" ? "primary" : "outline"}
               size="sm"
               disabled={otpSending}
-              onClick={handleSendOtp}
-              className="shrink-0"
+              onClick={() => handleSendOtp("sms")}
             >
-              {otpSending ? "Sending..." : "Send OTP"}
+              {otpSending && otpChannel === "sms"
+                ? "Sending SMS..."
+                : "Send Mobile SMS OTP"}
+            </Button>
+            <Button
+              type="button"
+              variant={otpChannel === "email" ? "primary" : "outline"}
+              size="sm"
+              disabled={otpSending}
+              onClick={() => handleSendOtp("email")}
+            >
+              {otpSending && otpChannel === "email"
+                ? "Sending Email..."
+                : "Send Email OTP"}
             </Button>
           </div>
           {otpStatus && (
@@ -287,19 +307,20 @@ export function RegisterForm({
 
         <div className="space-y-1.5">
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-            Email Verification Code (6-digit OTP)
+            Verification Code (6-digit {otpChannel.toUpperCase()} OTP)
           </label>
           <Input
             type="text"
             inputMode="numeric"
             maxLength={6}
-            placeholder="Enter 6-digit code from email"
+            placeholder={`Enter 6-digit ${otpChannel === "sms" ? "SMS" : "Email"} OTP`}
             value={otp}
             onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
             required
           />
           <p className="text-[11px] text-slate-500">
-            Verified via Supabase Email OTP. (SMS OTP also activates once Twilio/MSG91 is connected in Supabase.)
+            Powered by MSG91 OTP v5 (Mobile SMS &amp; Email) with automatic
+            Supabase Email OTP fallback.
           </p>
         </div>
       </div>

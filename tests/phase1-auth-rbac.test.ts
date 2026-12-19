@@ -138,6 +138,14 @@ describe("Phase 1: Registration & login input validation", () => {
       sendSignupOtpSchema.safeParse({
         email: "Owner@Example.com",
         phone: "9876543210",
+        channel: "email",
+      }).success,
+      true
+    );
+    assert.equal(
+      sendSignupOtpSchema.safeParse({
+        phone: "8919655002",
+        channel: "sms",
       }).success,
       true
     );
@@ -145,6 +153,7 @@ describe("Phase 1: Registration & login input validation", () => {
       forgotPasswordSendSchema.safeParse({
         action: "send",
         identifier: "8919655002",
+        channel: "sms",
       }).success,
       true
     );

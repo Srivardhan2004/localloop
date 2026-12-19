@@ -9,6 +9,12 @@ import {
   renderCampaignMessage,
   type CampaignAudienceCandidate,
 } from "@/lib/marketing/engine";
+import {
+  dispatchMsg91EmailCampaign,
+  dispatchMsg91SmsCampaign,
+  dispatchMsg91WhatsAppCampaign,
+  getMsg91Status,
+} from "@/lib/messaging/msg91";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createCampaignSchema } from "@/lib/validators/phase9";
 
@@ -123,6 +129,7 @@ export async function GET() {
         (l) => l.marketing_consent && l.email_consent && Boolean(l.email)
       ).length,
     },
+    msg91Status: getMsg91Status(),
   });
 }
 
@@ -252,66 +259,88 @@ export async function POST(request: Request) {
     );
   }
 
-  const externalConfigured =
-    d.channel === "whatsapp"
-      ? Boolean(
-          process.env.WHATSAPP_ACCESS_TOKEN &&
-            process.env.WHATSAPP_PHONE_NUMBER_ID
-        )
-      : d.channel === "in_app";
+  const renderedRecipients = dispatchPlan.eligibleRecipients.map((recipient) => ({
+    recipient,
+    rendered: renderCampaignMessage(d.messageBody, {
+      customerName: recipient.full_name,
+      businessName: auth.businessName,
+      couponCode: resolvedCouponCode,
+    }),
+  }));
 
-  const deliveryStatus =
-    d.channel === "in_app" || externalConfigured
-      ? "delivered"
-      : "simulated_external";
+  let deliveryStatus: "delivered" | "simulated_external" = "delivered";
+  let providerNote = "Delivered to LocalLoop Customer Inbox";
 
-  const providerNote =
-    d.channel === "in_app"
-      ? "Delivered to LocalLoop Customer Inbox"
-      : externalConfigured
-        ? "Dispatched via configured provider + Customer Inbox"
-        : `Delivered to LocalLoop Customer Inbox (${d.channel.toUpperCase()} external gateway credentials not configured in .env.local)`;
+  if (d.channel === "sms") {
+    const smsResult = await dispatchMsg91SmsCampaign({
+      recipients: renderedRecipients.map(({ recipient, rendered }) => ({
+        full_name: recipient.full_name,
+        phone_e164: recipient.phone_e164,
+        email: recipient.email,
+        renderedMessage: rendered,
+      })),
+      businessName: auth.businessName,
+      title: d.title,
+      couponCode: resolvedCouponCode,
+    });
+    deliveryStatus = smsResult.dispatched ? "delivered" : "simulated_external";
+    providerNote = smsResult.statusNote;
+  } else if (d.channel === "whatsapp") {
+    const waResult = await dispatchMsg91WhatsAppCampaign({
+      recipients: renderedRecipients.map(({ recipient, rendered }) => ({
+        full_name: recipient.full_name,
+        phone_e164: recipient.phone_e164,
+        email: recipient.email,
+        renderedMessage: rendered,
+      })),
+      businessName: auth.businessName,
+      title: d.title,
+      couponCode: resolvedCouponCode,
+    });
+    deliveryStatus = waResult.dispatched ? "delivered" : "simulated_external";
+    providerNote = waResult.statusNote;
+  } else if (d.channel === "email") {
+    const emailResult = await dispatchMsg91EmailCampaign({
+      recipients: renderedRecipients.map(({ recipient, rendered }) => ({
+        full_name: recipient.full_name,
+        phone_e164: recipient.phone_e164,
+        email: recipient.email,
+        renderedMessage: rendered,
+      })),
+      businessName: auth.businessName,
+      title: d.title,
+      couponCode: resolvedCouponCode,
+    });
+    deliveryStatus = emailResult.dispatched ? "delivered" : "simulated_external";
+    providerNote = emailResult.statusNote;
+  }
 
   const notifType = mapCampaignNotificationType(d.campaignType);
 
-  const messageLogRows = dispatchPlan.eligibleRecipients.map((recipient) => {
-    const rendered = renderCampaignMessage(d.messageBody, {
-      customerName: recipient.full_name,
-      businessName: auth.businessName,
-      couponCode: resolvedCouponCode,
-    });
-    return {
-      business_id: auth.businessId,
-      campaign_id: campaign.id,
-      customer_link_id: recipient.id,
-      customer_name: recipient.full_name,
-      phone_e164: recipient.phone_e164,
-      email: recipient.email,
-      channel: d.channel,
-      delivery_status: deliveryStatus,
-      provider_note: providerNote,
-      rendered_message: rendered,
-      sent_at: nowIso,
-    };
-  });
+  const messageLogRows = renderedRecipients.map(({ recipient, rendered }) => ({
+    business_id: auth.businessId,
+    campaign_id: campaign.id,
+    customer_link_id: recipient.id,
+    customer_name: recipient.full_name,
+    phone_e164: recipient.phone_e164,
+    email: recipient.email,
+    channel: d.channel,
+    delivery_status: deliveryStatus,
+    provider_note: providerNote,
+    rendered_message: rendered,
+    sent_at: nowIso,
+  }));
 
-  const notificationRows = dispatchPlan.eligibleRecipients.map((recipient) => {
-    const rendered = renderCampaignMessage(d.messageBody, {
-      customerName: recipient.full_name,
-      businessName: auth.businessName,
-      couponCode: resolvedCouponCode,
-    });
-    return {
-      business_id: auth.businessId,
-      customer_link_id: recipient.id,
-      customer_user_id: recipient.customer_user_id,
-      campaign_id: campaign.id,
-      notification_type: notifType,
-      title: d.title,
-      body: rendered,
-      coupon_code: resolvedCouponCode,
-    };
-  });
+  const notificationRows = renderedRecipients.map(({ recipient, rendered }) => ({
+    business_id: auth.businessId,
+    customer_link_id: recipient.id,
+    customer_user_id: recipient.customer_user_id,
+    campaign_id: campaign.id,
+    notification_type: notifType,
+    title: d.title,
+    body: rendered,
+    coupon_code: resolvedCouponCode,
+  }));
 
   const [logInsertRes, notifInsertRes] = await Promise.all([
     admin.from("message_logs").insert(messageLogRows),

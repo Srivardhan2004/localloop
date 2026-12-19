@@ -12,7 +12,7 @@ const normalizedPhoneSchema = z
 const otpCodeSchema = z
   .string()
   .trim()
-  .regex(/^\d{6}$/, "Enter the 6-digit verification code sent to your email.");
+  .regex(/^\d{6}$/, "Enter the 6-digit verification code.");
 
 export const loginSchema = z.object({
   identifier: z
@@ -22,11 +22,23 @@ export const loginSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters."),
 });
 
-export const sendSignupOtpSchema = z.object({
-  email: z.string().trim().email("Enter a valid email address.").toLowerCase(),
-  phone: normalizedPhoneSchema.optional(),
-  channel: z.enum(["email", "sms"]).default("email"),
-});
+export const sendSignupOtpSchema = z
+  .object({
+    email: z
+      .string()
+      .trim()
+      .email("Enter a valid email address.")
+      .toLowerCase()
+      .optional(),
+    phone: normalizedPhoneSchema.optional(),
+    channel: z.enum(["email", "sms"]).default("email"),
+  })
+  .refine(
+    (d) => (d.channel === "email" ? Boolean(d.email) : Boolean(d.phone)),
+    {
+      message: "Provide a valid email (for Email OTP) or 10-digit mobile (for SMS OTP).",
+    }
+  );
 
 export const forgotPasswordSendSchema = z.object({
   action: z.literal("send"),
@@ -34,6 +46,7 @@ export const forgotPasswordSendSchema = z.object({
     .string()
     .trim()
     .min(3, "Enter your registered email address or 10-digit mobile number."),
+  channel: z.enum(["email", "sms"]).default("email"),
 });
 
 export const forgotPasswordResetSchema = z.object({
@@ -42,6 +55,7 @@ export const forgotPasswordResetSchema = z.object({
     .string()
     .trim()
     .min(3, "Enter your registered email address or 10-digit mobile number."),
+  channel: z.enum(["email", "sms"]).default("email"),
   otp: otpCodeSchema,
   newPassword: z
     .string()
@@ -54,6 +68,7 @@ export const customerRegisterSchema = z.object({
   fullName: z.string().trim().min(2, "Full name must be at least 2 characters."),
   phone: normalizedPhoneSchema,
   email: z.string().trim().email("Enter a valid email address.").toLowerCase(),
+  otpChannel: z.enum(["email", "sms"]).default("email"),
   otp: otpCodeSchema,
   password: z
     .string()
@@ -67,6 +82,7 @@ export const businessOwnerRegisterSchema = z.object({
   fullName: z.string().trim().min(2, "Owner full name must be at least 2 characters."),
   phone: normalizedPhoneSchema,
   email: z.string().trim().email("Enter a valid email address.").toLowerCase(),
+  otpChannel: z.enum(["email", "sms"]).default("email"),
   otp: otpCodeSchema,
   password: z
     .string()

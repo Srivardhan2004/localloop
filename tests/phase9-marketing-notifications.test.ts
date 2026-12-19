@@ -8,6 +8,10 @@ import {
   type CampaignAudienceCandidate,
 } from "../src/lib/marketing/engine.ts";
 import {
+  getMsg91Status,
+  toMsg91Mobile,
+} from "../src/lib/messaging/msg91-helpers.ts";
+import {
   createCampaignSchema,
   customerNotificationActionSchema,
 } from "../src/lib/validators/phase9.ts";
@@ -145,5 +149,11 @@ describe("Phase 9: Marketing & notification Zod schemas", () => {
       action: "unsubscribe_business",
     });
     assert.equal(actionOk.success, true);
+
+    assert.equal(toMsg91Mobile("+919876543210"), "919876543210");
+    assert.equal(toMsg91Mobile("8919655002"), "918919655002");
+    assert.equal(toMsg91Mobile("08919655002"), "918919655002");
+    const status = getMsg91Status();
+    assert.equal(typeof status.smsOtpConfigured, "boolean");
   });
 });

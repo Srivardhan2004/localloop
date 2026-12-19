@@ -6,6 +6,11 @@ import { getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
 import { slugifyBusinessName } from "@/lib/auth/phone";
 import { ROLE_DASHBOARD_PATHS } from "@/lib/auth/roles";
 import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
+import {
+  getMsg91Status,
+  verifyMsg91EmailOtp,
+  verifyMsg91SmsOtp,
+} from "@/lib/messaging/msg91";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { registerSchema } from "@/lib/validators/auth";
 
@@ -103,42 +108,113 @@ export async function POST(request: Request) {
     category = catRow;
   }
 
-  // Verify the 6-digit Email OTP via Supabase Auth before activating account
+  // Verify 6-digit OTP via MSG91 SMS, MSG91 Email API, or Supabase Email Auth
   const supabase = await createClient();
-  const { data: verifiedAuth, error: otpErr } = await supabase.auth.verifyOtp({
-    email: data.email,
-    token: data.otp,
-    type: "email",
-  });
+  let userId: string | null = null;
+  let createdFreshAuthUser = false;
 
-  if (otpErr || !verifiedAuth.user) {
-    return NextResponse.json(
+  if (data.otpChannel === "sms") {
+    const smsVerify = await verifyMsg91SmsOtp({
+      phoneE164: data.phone,
+      otp: data.otp,
+    });
+    if (!smsVerify.ok) {
+      return NextResponse.json({ error: smsVerify.message }, { status: 400 });
+    }
+    const { data: authCreated, error: createErr } =
+      await admin.auth.admin.createUser({
+        email: data.email,
+        password: data.password,
+        email_confirm: true,
+        phone: data.phone,
+        phone_confirm: true,
+        user_metadata: {
+          full_name: data.fullName,
+          phone_e164: data.phone,
+        },
+      });
+    if (createErr || !authCreated.user) {
+      return NextResponse.json(
+        { error: createErr?.message ?? "Could not create account after SMS OTP." },
+        { status: createErr?.message?.toLowerCase().includes("already") ? 409 : 400 }
+      );
+    }
+    userId = authCreated.user.id;
+    createdFreshAuthUser = true;
+  } else if (getMsg91Status().emailOtpConfigured) {
+    const emailVerify = await verifyMsg91EmailOtp({
+      purpose: "register",
+      email: data.email,
+      otp: data.otp,
+    });
+    if (!emailVerify.ok) {
+      return NextResponse.json({ error: emailVerify.message }, { status: 400 });
+    }
+    const { data: authCreated, error: createErr } =
+      await admin.auth.admin.createUser({
+        email: data.email,
+        password: data.password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: data.fullName,
+          phone_e164: data.phone,
+        },
+      });
+    if (createErr || !authCreated.user) {
+      return NextResponse.json(
+        { error: createErr?.message ?? "Could not create account after Email OTP." },
+        { status: createErr?.message?.toLowerCase().includes("already") ? 409 : 400 }
+      );
+    }
+    userId = authCreated.user.id;
+    createdFreshAuthUser = true;
+  } else {
+    const { data: verifiedAuth, error: otpErr } = await supabase.auth.verifyOtp({
+      email: data.email,
+      token: data.otp,
+      type: "email",
+    });
+
+    if (otpErr || !verifiedAuth.user) {
+      return NextResponse.json(
+        {
+          error:
+            otpErr?.message ||
+            "Invalid or expired 6-digit verification code. Click Send OTP again.",
+        },
+        { status: 400 }
+      );
+    }
+
+    userId = verifiedAuth.user.id;
+
+    const { error: updateAuthErr } = await admin.auth.admin.updateUserById(
+      userId,
       {
-        error:
-          otpErr?.message ||
-          "Invalid or expired 6-digit email verification code. Click Send OTP again.",
-      },
-      { status: 400 }
+        password: data.password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: data.fullName,
+          phone_e164: data.phone,
+        },
+      }
     );
+
+    if (updateAuthErr) {
+      return NextResponse.json(
+        { error: updateAuthErr.message || "Could not finalize user credentials." },
+        { status: 400 }
+      );
+    }
   }
 
-  const userId = verifiedAuth.user.id;
-
-  const { error: updateAuthErr } = await admin.auth.admin.updateUserById(userId, {
-    password: data.password,
-    email_confirm: true,
-    user_metadata: {
-      full_name: data.fullName,
-      phone_e164: data.phone,
-    },
-  });
-
-  if (updateAuthErr) {
+  if (!userId) {
     return NextResponse.json(
-      { error: updateAuthErr.message || "Could not finalize user credentials." },
+      { error: "Unable to verify user identity." },
       { status: 400 }
     );
   }
+  void createdFreshAuthUser;
 
   try {
     const { error: profileError } = await admin.from("user_profiles").upsert({

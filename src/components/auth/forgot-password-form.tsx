@@ -11,7 +11,8 @@ export function ForgotPasswordForm() {
   const router = useRouter();
   const [step, setStep] = useState<"request" | "reset">("request");
   const [identifier, setIdentifier] = useState("");
-  const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
+  const [channel, setChannel] = useState<"sms" | "email">("sms");
+  const [maskedDestination, setMaskedDestination] = useState<string | null>(null);
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -29,21 +30,19 @@ export function ForgotPasswordForm() {
       const res = await fetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "send", identifier }),
+        body: JSON.stringify({ action: "send", identifier, channel }),
       });
       const data = (await res.json()) as {
         error?: string;
         message?: string;
-        maskedEmail?: string;
+        maskedDestination?: string;
       };
       if (!res.ok) {
         setError(data.error ?? "Failed to send verification code.");
         return;
       }
-      setMaskedEmail(data.maskedEmail ?? null);
-      setNotice(
-        data.message ?? "6-digit verification code sent to your account email."
-      );
+      setMaskedDestination(data.maskedDestination ?? null);
+      setNotice(data.message ?? "6-digit verification code sent.");
       setStep("reset");
     } catch {
       setError("Network error requesting reset code.");
@@ -70,6 +69,7 @@ export function ForgotPasswordForm() {
         body: JSON.stringify({
           action: "reset",
           identifier,
+          channel,
           otp,
           newPassword,
         }),
@@ -118,6 +118,26 @@ export function ForgotPasswordForm() {
               required
             />
           </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant={channel === "sms" ? "primary" : "outline"}
+              size="sm"
+              onClick={() => setChannel("sms")}
+            >
+              MSG91 Mobile SMS OTP
+            </Button>
+            <Button
+              type="button"
+              variant={channel === "email" ? "primary" : "outline"}
+              size="sm"
+              onClick={() => setChannel("email")}
+            >
+              Email OTP
+            </Button>
+          </div>
+
           <Button type="submit" className="w-full" disabled={busy}>
             {busy ? (
               <>
@@ -125,16 +145,16 @@ export function ForgotPasswordForm() {
                 Sending OTP...
               </>
             ) : (
-              "Send 6-Digit Verification OTP"
+              `Send 6-Digit ${channel === "sms" ? "SMS" : "Email"} OTP`
             )}
           </Button>
         </form>
       ) : (
         <form onSubmit={handleResetPassword} className="space-y-4">
-          {maskedEmail && (
+          {maskedDestination && (
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Verification code sent to <strong>{maskedEmail}</strong> for{" "}
-              <code>{identifier}</code>.
+              Verification code sent to <strong>{maskedDestination}</strong> via{" "}
+              {channel.toUpperCase()}.
             </p>
           )}
           <div className="space-y-1.5">

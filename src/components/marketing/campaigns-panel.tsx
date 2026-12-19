@@ -69,6 +69,12 @@ interface CampaignsPayload {
     smsOptIn: number;
     emailOptIn: number;
   };
+  msg91Status?: {
+    hasAuthKey: boolean;
+    smsCampaignConfigured: boolean;
+    emailCampaignConfigured: boolean;
+    whatsappCampaignConfigured: boolean;
+  };
 }
 
 export function CampaignsPanel() {
@@ -292,6 +298,49 @@ export function CampaignsPanel() {
           </CardContent>
         </Card>
       </div>
+
+      {/* MSG91 Gateway Status Banner */}
+      {data?.msg91Status && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/50">
+          <span className="font-medium text-slate-700 dark:text-slate-200">
+            MSG91 v5 Messaging Gateway Status:
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant={
+                data.msg91Status.smsCampaignConfigured ? "success" : "warning"
+              }
+            >
+              SMS:{" "}
+              {data.msg91Status.smsCampaignConfigured
+                ? "Connected"
+                : "Needs Keys"}
+            </Badge>
+            <Badge
+              variant={
+                data.msg91Status.emailCampaignConfigured ? "success" : "warning"
+              }
+            >
+              Email:{" "}
+              {data.msg91Status.emailCampaignConfigured
+                ? "Connected"
+                : "Needs Keys"}
+            </Badge>
+            <Badge
+              variant={
+                data.msg91Status.whatsappCampaignConfigured
+                  ? "success"
+                  : "warning"
+              }
+            >
+              WhatsApp:{" "}
+              {data.msg91Status.whatsappCampaignConfigured
+                ? "Connected"
+                : "Needs Keys"}
+            </Badge>
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2">
