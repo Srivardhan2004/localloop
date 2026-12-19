@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
 import { hasRequiredRole } from "@/lib/auth/roles";
+import { getOwnerQuotaContext } from "@/lib/billing/owner-quota";
 import {
   computePlatformSubscriptionMetrics,
   computeSubscriptionAmountInr,
@@ -36,6 +37,7 @@ export async function GET() {
 
   const admin = createAdminClient();
   const business = ctx.ownedBusinesses[0] ?? null;
+  const ownedIds = ctx.ownedBusinesses.map((b) => b.id);
 
   if (isOwner && !isAdmin && !business) {
     return NextResponse.json({ error: "Business not found." }, { status: 404 });
@@ -45,47 +47,49 @@ export async function GET() {
     process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
   );
 
-  const [plansRes, subsRes, invRes, bizListRes, adminUpiRes] = await Promise.all([
-    admin
-      .from("subscription_plans")
-      .select("*")
-      .order("monthly_price_inr", { ascending: true }),
-    isAdmin
-      ? admin
-          .from("subscriptions")
-          .select("*, businesses(name, city, pilot_mode)")
-          .order("created_at", { ascending: false })
-          .limit(100)
-      : admin
-          .from("subscriptions")
-          .select("*")
-          .eq("business_id", business!.id)
-          .order("created_at", { ascending: false })
-          .limit(20),
-    isAdmin
-      ? admin
-          .from("subscription_invoices")
-          .select("*, businesses(name)")
-          .order("issued_at", { ascending: false })
-          .limit(100)
-      : admin
-          .from("subscription_invoices")
-          .select("*")
-          .eq("business_id", business!.id)
-          .order("issued_at", { ascending: false })
-          .limit(30),
-    isAdmin
-      ? admin
-          .from("businesses")
-          .select("id, name, city, pilot_mode, approval_status")
-          .order("name", { ascending: true })
-      : Promise.resolve({ data: null, error: null }),
-    admin
-      .from("platform_settings")
-      .select("value")
-      .eq("key", "subscription_upi_config")
-      .maybeSingle(),
-  ]);
+  const [plansRes, subsRes, invRes, bizListRes, adminUpiRes, ownerQuotaRes] =
+    await Promise.all([
+      admin
+        .from("subscription_plans")
+        .select("*")
+        .order("monthly_price_inr", { ascending: true }),
+      isAdmin
+        ? admin
+            .from("subscriptions")
+            .select("*, businesses(name, city, pilot_mode)")
+            .order("created_at", { ascending: false })
+            .limit(100)
+        : admin
+            .from("subscriptions")
+            .select("*")
+            .in("business_id", ownedIds)
+            .order("created_at", { ascending: false })
+            .limit(30),
+      isAdmin
+        ? admin
+            .from("subscription_invoices")
+            .select("*, businesses(name)")
+            .order("issued_at", { ascending: false })
+            .limit(100)
+        : admin
+            .from("subscription_invoices")
+            .select("*")
+            .in("business_id", ownedIds)
+            .order("issued_at", { ascending: false })
+            .limit(40),
+      isAdmin
+        ? admin
+            .from("businesses")
+            .select("id, name, city, pilot_mode, approval_status")
+            .order("name", { ascending: true })
+        : Promise.resolve({ data: null, error: null }),
+      admin
+        .from("platform_settings")
+        .select("value")
+        .eq("key", "subscription_upi_config")
+        .maybeSingle(),
+      getOwnerQuotaContext(ctx.userId, isAdmin),
+    ]);
 
   if (plansRes.error) {
     return NextResponse.json(
@@ -131,6 +135,7 @@ export async function GET() {
     invoices,
     businesses: bizListRes.data ?? [],
     currentBusiness: business,
+    ownerQuota: ownerQuotaRes.quota,
     metrics,
     adminUpiConfig: adminUpiRes.data?.value ?? {
       upiId: "",

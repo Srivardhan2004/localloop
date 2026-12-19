@@ -92,6 +92,92 @@ export function getSubscriptionPlanLimits(planCode: string | null | undefined): 
   }
 }
 
+export interface OwnerPlanQuotaSummary {
+  planCode: "starter" | "growth" | "premium";
+  displayName: "Basic" | "Medium" | "Premium";
+  tierLabel: string;
+  hasActiveMembership: boolean;
+  maxBusinesses: number;
+  maxStaff: number;
+  businessCount: number;
+  totalStaffCount: number;
+  remainingBusinesses: number;
+  remainingStaff: number;
+  canAddBusiness: boolean;
+  canAddStaff: boolean;
+  activeEndsAt: string | null;
+}
+
+function getPlanRank(planCode: string | null | undefined): number {
+  switch ((planCode ?? "").toLowerCase()) {
+    case "premium":
+      return 3;
+    case "growth":
+    case "medium":
+      return 2;
+    default:
+      return 1;
+  }
+}
+
+export function resolveOwnerPlanQuotas(params: {
+  subscriptions: ReadonlyArray<{
+    plan_code?: string | null;
+    plan_name?: string | null;
+    status: string;
+    ends_at: string | null;
+  }>;
+  businessCount: number;
+  totalStaffCount: number;
+  isSuperAdmin?: boolean;
+  now?: Date;
+}): OwnerPlanQuotaSummary {
+  const now = params.now ?? new Date();
+  const activeSubs = params.subscriptions.filter((s) => {
+    if (s.status !== "active" || !s.ends_at) return false;
+    return new Date(s.ends_at).getTime() > now.getTime();
+  });
+
+  // Choose highest active plan tier across all owned businesses
+  const topActive = activeSubs
+    .slice()
+    .sort((a, b) => getPlanRank(b.plan_code) - getPlanRank(a.plan_code))[0];
+
+  const isSuperAdmin = Boolean(params.isSuperAdmin);
+  const rawCode = (topActive?.plan_code ?? "starter").toLowerCase();
+  const planCode: "starter" | "growth" | "premium" = isSuperAdmin
+    ? "premium"
+    : rawCode === "premium"
+      ? "premium"
+      : rawCode === "growth" || rawCode === "medium"
+        ? "growth"
+        : "starter";
+
+  const limits = getSubscriptionPlanLimits(planCode);
+  const maxBusinesses = isSuperAdmin ? 999 : limits.maxBusinesses;
+  const maxStaff = isSuperAdmin ? 999 : limits.maxStaff;
+  const hasActiveMembership = isSuperAdmin || Boolean(topActive);
+
+  const remainingBusinesses = Math.max(0, maxBusinesses - params.businessCount);
+  const remainingStaff = Math.max(0, maxStaff - params.totalStaffCount);
+
+  return {
+    planCode,
+    displayName: limits.displayName as "Basic" | "Medium" | "Premium",
+    tierLabel: isSuperAdmin ? "Super Admin (Unlimited)" : limits.tierLabel,
+    hasActiveMembership,
+    maxBusinesses,
+    maxStaff,
+    businessCount: params.businessCount,
+    totalStaffCount: params.totalStaffCount,
+    remainingBusinesses,
+    remainingStaff,
+    canAddBusiness: isSuperAdmin || (hasActiveMembership && remainingBusinesses > 0),
+    canAddStaff: isSuperAdmin || remainingStaff > 0,
+    activeEndsAt: topActive?.ends_at ?? null,
+  };
+}
+
 export function isMembershipActive(
   subscriptions: ReadonlyArray<{ status: string; ends_at: string | null }>,
   now: Date = new Date()

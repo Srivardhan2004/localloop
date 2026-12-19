@@ -1,10 +1,13 @@
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { CategoryWorkspace } from "@/components/vendor/category-workspace";
+import { OwnerBusinessesBar } from "@/components/vendor/owner-businesses-bar";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireRole } from "@/lib/auth/rbac";
+import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
 import { getCategoryBlueprint } from "@/lib/business/categories";
 import { computeCrmSummary } from "@/lib/crm/segmentation";
 import { computeGymAnalytics } from "@/lib/gym/metrics";
+import { getOwnerQuotaContext } from "@/lib/billing/owner-quota";
 import { computeMembershipCountdown } from "@/lib/billing/subscriptions";
 import {
   fetchBusinessInventorySnapshot,
@@ -18,6 +21,7 @@ export const instant = false;
 
 export default async function VendorDashboardPage() {
   const user = await requireRole("business_owner");
+  const isSuperAdmin = isAuthorizedSuperAdminIdentity(user.email, user.phoneE164);
   const primaryBusiness = user.ownedBusinesses[0] ?? null;
 
   if (!primaryBusiness) {
@@ -52,7 +56,8 @@ export default async function VendorDashboardPage() {
     svcRecordsRes,
     gymMemRes,
     gymAttRes,
-    subsRes,
+    ownerQuotaCtx,
+    categoriesRes,
   ] = await Promise.all([
     supabase
       .from("business_branches")
@@ -96,12 +101,12 @@ export default async function VendorDashboardPage() {
       .from("attendance")
       .select("checkin_date")
       .eq("business_id", primaryBusiness.id),
+    getOwnerQuotaContext(user.userId, isSuperAdmin),
     supabase
-      .from("subscriptions")
-      .select("plan_name, status, ends_at")
-      .eq("business_id", primaryBusiness.id)
-      .order("created_at", { ascending: false })
-      .limit(10),
+      .from("business_categories")
+      .select("slug, name")
+      .eq("is_active", true)
+      .order("name", { ascending: true }),
   ]);
 
   const blueprint = getCategoryBlueprint(primaryBusiness.category_slug);
@@ -159,7 +164,7 @@ export default async function VendorDashboardPage() {
       });
 
   const membershipCountdown = computeMembershipCountdown({
-    subscriptions: subsRes.error ? [] : subsRes.data ?? [],
+    subscriptions: ownerQuotaCtx.subscriptions,
     pilotMode: primaryBusiness.pilot_mode,
   });
 
@@ -173,6 +178,15 @@ export default async function VendorDashboardPage() {
       subtitle={`${primaryBusiness.category_name ?? "Local Business"} · ${primaryBusiness.city ?? "India"}`}
       navItems={blueprint.defaultNav}
     >
+      <div className="mb-6">
+        <OwnerBusinessesBar
+          businesses={user.ownedBusinesses}
+          activeBusinessId={primaryBusiness.id}
+          quota={ownerQuotaCtx.quota}
+          isSuperAdmin={isSuperAdmin}
+          categories={categoriesRes.data ?? []}
+        />
+      </div>
       <CategoryWorkspace
         business={primaryBusiness}
         membershipCountdown={membershipCountdown}

@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
+import { ACTIVE_BUSINESS_COOKIE } from "@/lib/billing/owner-quota";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getSupabasePublicEnv, getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
@@ -41,6 +43,7 @@ export interface UserBusinessSummary {
   pilot_mode: boolean;
   category_slug: string | null;
   category_name: string | null;
+  slotIndex?: number;
   settings: BusinessSettingsSummary | null;
 }
 
@@ -80,6 +83,9 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
   }
 
   const supabase = await createClient();
+  const cookieStore = await cookies();
+  const requestedActiveBusinessId =
+    cookieStore.get(ACTIVE_BUSINESS_COOKIE)?.value?.trim() ?? null;
   const {
     data: { user },
     error: authError,
@@ -156,7 +162,7 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
 
   const roles = Array.from(roleSet);
 
-  const ownedBusinesses: UserBusinessSummary[] = (ownedRows ?? []).map((b) => {
+  const ownedBusinesses: UserBusinessSummary[] = (ownedRows ?? []).map((b, idx) => {
     const category = Array.isArray(b.business_categories)
       ? b.business_categories[0]
       : b.business_categories;
@@ -166,6 +172,7 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
 
     return {
       id: b.id,
+      slotIndex: idx + 1,
       name: b.name,
       slug: b.slug,
       description: b.description ?? null,
@@ -236,7 +243,7 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
   });
 
   // For Super Admin previewing /vendor or /employee without owning/joining a store directly,
-  // load the first platform business with full permissions so every dashboard opens cleanly.
+  // load platform businesses with full permissions so every dashboard opens cleanly.
   if (
     canHoldSuperAdmin &&
     (ownedBusinesses.length === 0 || employeeAssignments.length === 0) &&
@@ -244,26 +251,27 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
   ) {
     try {
       const admin = createAdminClient();
-      const { data: previewBiz } = await admin
+      const { data: previewBizList } = await admin
         .from("businesses")
         .select(
           "id, name, slug, description, phone_e164, email, address, city, state, pincode, operating_hours, branch_count, approval_status, pilot_mode, business_categories(slug, name), business_settings(currency, tax_enabled, loyalty_enabled, enabled_modules)"
         )
         .order("created_at", { ascending: true })
-        .limit(1)
-        .maybeSingle();
+        .limit(10);
 
-      if (previewBiz) {
-        const cat = Array.isArray(previewBiz.business_categories)
-          ? previewBiz.business_categories[0]
-          : previewBiz.business_categories;
-        const sRow = Array.isArray(previewBiz.business_settings)
-          ? previewBiz.business_settings[0]
-          : previewBiz.business_settings;
+      const previewBizRows = previewBizList ?? [];
+      if (ownedBusinesses.length === 0) {
+        previewBizRows.forEach((previewBiz, idx) => {
+          const cat = Array.isArray(previewBiz.business_categories)
+            ? previewBiz.business_categories[0]
+            : previewBiz.business_categories;
+          const sRow = Array.isArray(previewBiz.business_settings)
+            ? previewBiz.business_settings[0]
+            : previewBiz.business_settings;
 
-        if (ownedBusinesses.length === 0) {
           ownedBusinesses.push({
             id: previewBiz.id,
+            slotIndex: idx + 1,
             name: previewBiz.name,
             slug: previewBiz.slug,
             description: previewBiz.description ?? null,
@@ -312,32 +320,47 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
                 }
               : null,
           });
-        }
+        });
+      }
 
-        if (employeeAssignments.length === 0) {
-          employeeAssignments.push({
-            id: `superadmin-${previewBiz.id}`,
-            business_id: previewBiz.id,
-            business_name: previewBiz.name,
-            category_slug: cat?.slug ?? null,
-            category_name: cat?.name ?? null,
-            business_approval_status: previewBiz.approval_status,
-            role_title: "Super Admin Direct Staff Access",
-            status: "active",
-            permissions: {
-              can_bill: true,
-              can_scan_qr: true,
-              can_register_customers: true,
-              can_manage_appointments: true,
-              can_manage_inventory: true,
-              can_view_cost_price: true,
-              can_view_reports: true,
-            },
-          });
-        }
+      const firstPreviewBiz = previewBizRows[0];
+      if (firstPreviewBiz && employeeAssignments.length === 0) {
+        const cat = Array.isArray(firstPreviewBiz.business_categories)
+          ? firstPreviewBiz.business_categories[0]
+          : firstPreviewBiz.business_categories;
+        employeeAssignments.push({
+          id: `superadmin-${firstPreviewBiz.id}`,
+          business_id: firstPreviewBiz.id,
+          business_name: firstPreviewBiz.name,
+          category_slug: cat?.slug ?? null,
+          category_name: cat?.name ?? null,
+          business_approval_status: firstPreviewBiz.approval_status,
+          role_title: "Super Admin Direct Staff Access",
+          status: "active",
+          permissions: {
+            can_bill: true,
+            can_scan_qr: true,
+            can_register_customers: true,
+            can_manage_appointments: true,
+            can_manage_inventory: true,
+            can_view_cost_price: true,
+            can_view_reports: true,
+          },
+        });
       }
     } catch {
       // Non-blocking fallback
+    }
+  }
+
+  // Promote user's selected active business (via cookie) to index 0 so all vendor pages & APIs target it.
+  if (requestedActiveBusinessId && ownedBusinesses.length > 1) {
+    const selectedIdx = ownedBusinesses.findIndex(
+      (b) => b.id === requestedActiveBusinessId
+    );
+    if (selectedIdx > 0) {
+      const [selectedBiz] = ownedBusinesses.splice(selectedIdx, 1);
+      ownedBusinesses.unshift(selectedBiz);
     }
   }
 

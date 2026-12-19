@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { EmployeePermissions } from "@/lib/auth/roles";
+import type { OwnerPlanQuotaSummary } from "@/lib/billing/subscriptions";
 import type { BranchItem } from "@/components/vendor/business-settings-panel";
 
 export interface EmployeeListItem {
@@ -51,11 +52,15 @@ export function EmployeesPanel({
   businessUuid,
   initialEmployees,
   branches,
+  planQuota,
+  isSuperAdmin = false,
 }: {
   businessIdCode?: string;
   businessUuid?: string;
   initialEmployees: EmployeeListItem[];
   branches: BranchItem[];
+  planQuota?: OwnerPlanQuotaSummary;
+  isSuperAdmin?: boolean;
 }) {
   const router = useRouter();
   const [employees, setEmployees] =
@@ -194,6 +199,38 @@ export function EmployeesPanel({
 
   return (
     <div className="space-y-6">
+      {planQuota && (
+        <Card className="border-pink-500/30 bg-[#170629]/90">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
+            <div>
+              <p className="text-sm font-semibold text-white">
+                {planQuota.tierLabel}
+              </p>
+              <p className="text-[#c9b8df]">
+                Using{" "}
+                <strong className="text-white">
+                  {planQuota.totalStaffCount} /{" "}
+                  {isSuperAdmin ? "∞" : planQuota.maxStaff}
+                </strong>{" "}
+                staff across{" "}
+                <strong className="text-white">
+                  {planQuota.businessCount} /{" "}
+                  {isSuperAdmin ? "∞" : planQuota.maxBusinesses}
+                </strong>{" "}
+                business(es).
+              </p>
+            </div>
+            <Badge variant={planQuota.canAddStaff ? "success" : "warning"}>
+              {isSuperAdmin
+                ? "Unlimited Super Admin"
+                : planQuota.canAddStaff
+                  ? `${planQuota.remainingStaff} staff slot(s) left`
+                  : "Staff limit reached — Upgrade in /vendor/billing"}
+            </Badge>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Business ID Card for Staff Onboarding */}
       {businessIdCode && (
         <Card className="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/20">

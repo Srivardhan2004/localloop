@@ -3,7 +3,7 @@ import { z } from "zod";
 import { normalizeIndianPhone } from "@/lib/auth/phone";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
 import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
-import { getSubscriptionPlanLimits } from "@/lib/billing/subscriptions";
+import { getOwnerQuotaContext } from "@/lib/billing/owner-quota";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
 
   const { data: targetBusiness } = await admin
     .from("businesses")
-    .select("id, name, slug, is_active")
+    .select("id, owner_id, name, slug, is_active")
     .eq(isUuid ? "id" : "slug", isUuid ? d.businessId : d.businessId.toLowerCase())
     .maybeSingle();
 
@@ -152,28 +152,12 @@ export async function POST(request: Request) {
     });
   }
 
-  // New staff request -> check owner's membership staff limit first
-  const [{ data: subRows }, { count: currentStaffCount }] = await Promise.all([
-    admin
-      .from("subscriptions")
-      .select("plan_code, status, ends_at")
-      .eq("business_id", targetBusiness.id)
-      .eq("status", "active")
-      .order("created_at", { ascending: false })
-      .limit(1),
-    admin
-      .from("business_employees")
-      .select("id", { count: "exact", head: true })
-      .eq("business_id", targetBusiness.id)
-      .in("status", ["active", "invited"]),
-  ]);
-
-  const activeSub = subRows?.[0];
-  const limits = getSubscriptionPlanLimits(activeSub?.plan_code);
-  if ((currentStaffCount ?? 0) >= limits.maxStaff) {
+  // New staff request -> check owner's aggregate membership staff limit across all businesses
+  const { quota } = await getOwnerQuotaContext(targetBusiness.owner_id, false);
+  if (quota.totalStaffCount >= quota.maxStaff) {
     return NextResponse.json(
       {
-        error: `${targetBusiness.name} has reached its ${limits.displayName} plan staff limit (${limits.maxStaff} staff). Ask the business owner to upgrade their plan.`,
+        error: `${targetBusiness.name}'s owner has reached their ${quota.displayName} plan staff limit (${quota.totalStaffCount}/${quota.maxStaff} staff). Ask the business owner to upgrade their plan.`,
       },
       { status: 403 }
     );

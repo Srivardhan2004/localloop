@@ -7,6 +7,7 @@ import {
   computeSubscriptionAmountInr,
   getSubscriptionPlanLimits,
   isMembershipActive,
+  resolveOwnerPlanQuotas,
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature,
 } from "../src/lib/billing/subscriptions.ts";
@@ -225,5 +226,53 @@ describe("Phase 13: Subscription Zod schemas", () => {
       ),
       false
     );
+  });
+
+  it("resolves owner-level Basic (1 biz/3 staff), Medium (3 biz/10 staff) & Premium (10 biz/30 staff) quotas", () => {
+    const futureEnd = "2027-06-01T00:00:00.000Z";
+    const now = new Date("2026-12-19T00:00:00.000Z");
+
+    const basicQuota = resolveOwnerPlanQuotas({
+      subscriptions: [{ plan_code: "starter", status: "active", ends_at: futureEnd }],
+      businessCount: 1,
+      totalStaffCount: 3,
+      now,
+    });
+    assert.equal(basicQuota.displayName, "Basic");
+    assert.equal(basicQuota.maxBusinesses, 1);
+    assert.equal(basicQuota.maxStaff, 3);
+    assert.equal(basicQuota.canAddBusiness, false);
+    assert.equal(basicQuota.canAddStaff, false);
+
+    const mediumQuota = resolveOwnerPlanQuotas({
+      subscriptions: [{ plan_code: "growth", status: "active", ends_at: futureEnd }],
+      businessCount: 2,
+      totalStaffCount: 7,
+      now,
+    });
+    assert.equal(mediumQuota.displayName, "Medium");
+    assert.equal(mediumQuota.maxBusinesses, 3);
+    assert.equal(mediumQuota.maxStaff, 10);
+    assert.equal(mediumQuota.remainingBusinesses, 1);
+    assert.equal(mediumQuota.remainingStaff, 3);
+    assert.equal(mediumQuota.canAddBusiness, true);
+    assert.equal(mediumQuota.canAddStaff, true);
+
+    const premiumQuota = resolveOwnerPlanQuotas({
+      subscriptions: [
+        { plan_code: "starter", status: "active", ends_at: futureEnd },
+        { plan_code: "premium", status: "active", ends_at: futureEnd },
+      ],
+      businessCount: 6,
+      totalStaffCount: 24,
+      now,
+    });
+    assert.equal(premiumQuota.displayName, "Premium");
+    assert.equal(premiumQuota.maxBusinesses, 10);
+    assert.equal(premiumQuota.maxStaff, 30);
+    assert.equal(premiumQuota.remainingBusinesses, 4);
+    assert.equal(premiumQuota.remainingStaff, 6);
+    assert.equal(premiumQuota.canAddBusiness, true);
+    assert.equal(premiumQuota.canAddStaff, true);
   });
 });

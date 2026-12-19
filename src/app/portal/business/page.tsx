@@ -4,7 +4,7 @@ import { ArrowLeft, Store } from "lucide-react";
 import { BusinessPortalSelector } from "@/components/portal/business-portal-selector";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
 import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
-import { isMembershipActive } from "@/lib/billing/subscriptions";
+import { getOwnerQuotaContext } from "@/lib/billing/owner-quota";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const instant = false;
@@ -19,24 +19,17 @@ export default async function BusinessPortalPage() {
   const ownedBusiness = !isSuperAdmin ? user.ownedBusinesses[0] ?? null : null;
   const admin = createAdminClient();
 
-  const [catRes, subRes] = await Promise.all([
+  const [catRes, ownerQuotaRes] = await Promise.all([
     admin
       .from("business_categories")
       .select("id, slug, name")
       .eq("is_active", true)
       .order("name", { ascending: true }),
-    ownedBusiness
-      ? admin
-          .from("subscriptions")
-          .select("status, ends_at")
-          .eq("business_id", ownedBusiness.id)
-          .order("created_at", { ascending: false })
-          .limit(10)
-      : Promise.resolve({ data: [] }),
+    getOwnerQuotaContext(user.userId, isSuperAdmin),
   ]);
 
-  const subs = subRes.data ?? [];
-  const hasActiveMembership = isSuperAdmin || isMembershipActive(subs);
+  const subs = ownerQuotaRes.subscriptions;
+  const hasActiveMembership = ownerQuotaRes.quota.hasActiveMembership;
   const isPendingMembership = subs.some((s) => s.status === "pending");
 
   return (

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
 import { hasRequiredRole } from "@/lib/auth/roles";
+import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
+import { getOwnerQuotaContext } from "@/lib/billing/owner-quota";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { updateEmployeeSchema } from "@/lib/validators/phase2";
@@ -63,6 +65,28 @@ export async function PATCH(
   if (data.branchId !== undefined) patch.branch_id = data.branchId;
   if (data.status !== undefined) patch.status = data.status;
   if (data.permissions !== undefined) patch.permissions = data.permissions;
+
+  const isSuperAdmin = isAuthorizedSuperAdminIdentity(ctx.email, ctx.phoneE164);
+  if (!isSuperAdmin && (data.status === "active" || data.status === "invited")) {
+    const { data: existingEmp } = await supabase
+      .from("business_employees")
+      .select("status")
+      .eq("id", employeeId)
+      .eq("business_id", business.id)
+      .maybeSingle();
+
+    if (existingEmp?.status === "disabled") {
+      const { quota } = await getOwnerQuotaContext(ctx.userId, false);
+      if (quota.totalStaffCount >= quota.maxStaff) {
+        return NextResponse.json(
+          {
+            error: `Staff limit reached for your ${quota.displayName} plan (${quota.totalStaffCount}/${quota.maxStaff} staff). Upgrade your plan in /vendor/billing to re-enable this staff member.`,
+          },
+          { status: 403 }
+        );
+      }
+    }
+  }
 
   const { data: updated, error } = await supabase
     .from("business_employees")

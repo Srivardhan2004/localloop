@@ -6,11 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireRole } from "@/lib/auth/rbac";
 import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
-import {
-  computeMembershipCountdown,
-  isMembershipActive,
-} from "@/lib/billing/subscriptions";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { getOwnerQuotaContext } from "@/lib/billing/owner-quota";
+import { computeMembershipCountdown } from "@/lib/billing/subscriptions";
 
 export const instant = false;
 
@@ -68,16 +65,8 @@ export default async function VendorLayout({
     );
   }
 
-  const admin = createAdminClient();
-  const { data: subRows } = await admin
-    .from("subscriptions")
-    .select("plan_name, status, ends_at")
-    .eq("business_id", primaryBusiness.id)
-    .order("created_at", { ascending: false })
-    .limit(10);
-
-  const subscriptions = subRows ?? [];
-  const hasPaidMembership = isMembershipActive(subscriptions);
+  const { quota, subscriptions } = await getOwnerQuotaContext(user.userId, false);
+  const hasPaidMembership = quota.hasActiveMembership;
 
   if (hasPaidMembership) {
     return <>{children}</>;

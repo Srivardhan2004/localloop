@@ -7,6 +7,8 @@ import type { BranchItem } from "@/components/vendor/business-settings-panel";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireRole } from "@/lib/auth/rbac";
 import type { EmployeePermissions } from "@/lib/auth/roles";
+import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
+import { getOwnerQuotaContext } from "@/lib/billing/owner-quota";
 import { getCategoryBlueprint } from "@/lib/business/categories";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -38,22 +40,25 @@ export default async function VendorEmployeesPage() {
 
   const supabase = await createClient();
   const admin = createAdminClient();
+  const isSuperAdmin = isAuthorizedSuperAdminIdentity(user.email, user.phoneE164);
 
-  const [{ data: branchRows }, { data: empRows }] = await Promise.all([
-    supabase
-      .from("business_branches")
-      .select("id, name, address, phone_e164, is_primary, is_active")
-      .eq("business_id", primaryBusiness.id)
-      .eq("is_active", true)
-      .order("is_primary", { ascending: false }),
-    admin
-      .from("business_employees")
-      .select(
-        "id, user_id, branch_id, role_title, status, permissions, user_profiles!business_employees_user_id_fkey(full_name, email, phone_e164), business_branches(name)"
-      )
-      .eq("business_id", primaryBusiness.id)
-      .order("created_at", { ascending: false }),
-  ]);
+  const [{ data: branchRows }, { data: empRows }, ownerQuotaCtx] =
+    await Promise.all([
+      supabase
+        .from("business_branches")
+        .select("id, name, address, phone_e164, is_primary, is_active")
+        .eq("business_id", primaryBusiness.id)
+        .eq("is_active", true)
+        .order("is_primary", { ascending: false }),
+      admin
+        .from("business_employees")
+        .select(
+          "id, user_id, branch_id, role_title, status, permissions, user_profiles!business_employees_user_id_fkey(full_name, email, phone_e164), business_branches(name)"
+        )
+        .eq("business_id", primaryBusiness.id)
+        .order("created_at", { ascending: false }),
+      getOwnerQuotaContext(user.userId, isSuperAdmin),
+    ]);
 
   const employees: EmployeeListItem[] = (empRows ?? []).map((row) => {
     const profile = Array.isArray(row.user_profiles)
@@ -94,6 +99,8 @@ export default async function VendorEmployeesPage() {
         businessUuid={primaryBusiness.id}
         initialEmployees={employees}
         branches={(branchRows ?? []) as BranchItem[]}
+        planQuota={ownerQuotaCtx.quota}
+        isSuperAdmin={isSuperAdmin}
       />
     </DashboardShell>
   );
