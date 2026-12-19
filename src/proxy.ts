@@ -10,7 +10,10 @@ import { getRequiredRoleForPath } from "@/lib/auth/roles";
  * Authoritative role verification always runs server-side inside requireRole() & API routes.
  */
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const pathname = request.nextUrl.pathname;
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-current-path", pathname);
+  let response = NextResponse.next({ request: { headers: requestHeaders } });
 
   const { url, anonKey, isConfigured } = getSupabasePublicEnv();
   if (!isConfigured || !url || !anonKey) {
@@ -26,7 +29,7 @@ export async function proxy(request: NextRequest) {
         cookiesToSet.forEach(({ name, value }) =>
           request.cookies.set(name, value)
         );
-        response = NextResponse.next({ request });
+        response = NextResponse.next({ request: { headers: requestHeaders } });
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options)
         );
@@ -38,7 +41,6 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
   const requiresAuth = getRequiredRoleForPath(pathname) !== null;
 
   if (requiresAuth && !user) {

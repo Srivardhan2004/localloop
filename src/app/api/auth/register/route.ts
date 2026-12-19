@@ -4,7 +4,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
 import { slugifyBusinessName } from "@/lib/auth/phone";
-import { ROLE_DASHBOARD_PATHS } from "@/lib/auth/roles";
 import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
 import {
   getMsg91Status,
@@ -338,7 +337,7 @@ export async function POST(request: Request) {
       {
         ok: true,
         role: finalRole,
-        redirectTo: ROLE_DASHBOARD_PATHS[finalRole],
+        redirectTo: "/portal",
       },
       { status: 201 }
     );

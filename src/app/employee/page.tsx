@@ -13,9 +13,10 @@ export default async function EmployeeDashboardPage() {
   const user = await requireRole("business_employee");
   const assignment = user.employeeAssignments[0] ?? null;
 
+  const isPending = assignment?.status === "invited";
   const isDisabled = assignment?.status === "disabled";
   const permittedTiles =
-    assignment && !isDisabled
+    assignment && assignment.status === "active"
       ? getPermittedEmployeeTiles(
           assignment.permissions,
           assignment.category_slug
@@ -45,9 +46,31 @@ export default async function EmployeeDashboardPage() {
     >
       {!assignment ? (
         <Card>
-          <CardContent className="pt-6 pb-6 text-sm text-slate-600">
-            No business assignment found. Ask your business owner to add your
-            account from their Staff & Permissions page.
+          <CardContent className="space-y-3 pt-6 pb-6 text-sm text-slate-600">
+            <p>
+              No business assignment found. Go to Business Portal → Business
+              Staff and enter your owner&apos;s Business ID, mobile number, and
+              password.
+            </p>
+            <Link href="/portal/business">
+              <Button size="sm">Open Business Staff Portal</Button>
+            </Link>
+          </CardContent>
+        </Card>
+      ) : isPending ? (
+        <Card className="border-amber-200 bg-amber-50/50 dark:border-amber-900 dark:bg-amber-950/20">
+          <CardContent className="flex items-start gap-3 pt-6 pb-6 text-sm">
+            <Lock className="mt-0.5 h-5 w-5 text-amber-600" />
+            <div>
+              <p className="font-semibold text-amber-800 dark:text-amber-200">
+                Waiting for Business Owner Approval
+              </p>
+              <p className="text-slate-600 dark:text-slate-300">
+                Your staff request for <strong>{assignment.business_name}</strong>{" "}
+                is pending. Once the Business Owner approves you from their Staff
+                Management dashboard, this page will open directly.
+              </p>
+            </div>
           </CardContent>
         </Card>
       ) : isDisabled ? (
@@ -56,11 +79,11 @@ export default async function EmployeeDashboardPage() {
             <Lock className="mt-0.5 h-5 w-5 text-rose-600" />
             <div>
               <p className="font-semibold text-rose-700 dark:text-rose-300">
-                Staff Access Disabled
+                Error: You Are No Longer a Member of Business Staff
               </p>
               <p className="text-slate-600 dark:text-slate-300">
-                Your owner has disabled access for {assignment.business_name}.
-                Contact them to reactivate your account.
+                Your staff access for {assignment.business_name} has been
+                disabled or removed by the Business Owner.
               </p>
             </div>
           </CardContent>

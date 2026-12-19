@@ -1,14 +1,18 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { getSupabasePublicEnv } from "@/lib/supabase/env";
+import { getSupabasePublicEnv, getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
 import {
   type AppRole,
   type EmployeePermissions,
   getDashboardPathForRoles,
   hasRequiredRole,
 } from "./roles";
-import { isAuthorizedSuperAdminIdentity } from "./super-admin";
+import {
+  EXCLUSIVE_SUPER_ADMIN_NAME,
+  isAuthorizedSuperAdminIdentity,
+} from "./super-admin";
 
 export interface BusinessSettingsSummary {
   currency: string;
@@ -133,9 +137,24 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
     resolvedPhone
   );
 
-  const roles = (roleRows ?? [])
-    .map((row) => row.role as AppRole)
-    .filter((r) => (r === "super_admin" ? canHoldSuperAdmin : true));
+  const roleSet = new Set<AppRole>(
+    (roleRows ?? [])
+      .map((row) => row.role as AppRole)
+      .filter((r) => (r === "super_admin" ? canHoldSuperAdmin : true))
+  );
+
+  // Any authenticated user can access the Customer portal from /portal
+  roleSet.add("customer");
+
+  // Exclusive Super Admin gets direct access to all dashboards:
+  // Super Admin (/admin), Business Owner (/vendor), Staff (/employee), and Customer (/customer)
+  if (canHoldSuperAdmin) {
+    roleSet.add("super_admin");
+    roleSet.add("business_owner");
+    roleSet.add("business_employee");
+  }
+
+  const roles = Array.from(roleSet);
 
   const ownedBusinesses: UserBusinessSummary[] = (ownedRows ?? []).map((b) => {
     const category = Array.isArray(b.business_categories)
@@ -216,14 +235,121 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
     };
   });
 
+  // For Super Admin previewing /vendor or /employee without owning/joining a store directly,
+  // load the first platform business with full permissions so every dashboard opens cleanly.
+  if (
+    canHoldSuperAdmin &&
+    (ownedBusinesses.length === 0 || employeeAssignments.length === 0) &&
+    getSupabaseServiceRoleEnv().isConfigured
+  ) {
+    try {
+      const admin = createAdminClient();
+      const { data: previewBiz } = await admin
+        .from("businesses")
+        .select(
+          "id, name, slug, description, phone_e164, email, address, city, state, pincode, operating_hours, branch_count, approval_status, pilot_mode, business_categories(slug, name), business_settings(currency, tax_enabled, loyalty_enabled, enabled_modules)"
+        )
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (previewBiz) {
+        const cat = Array.isArray(previewBiz.business_categories)
+          ? previewBiz.business_categories[0]
+          : previewBiz.business_categories;
+        const sRow = Array.isArray(previewBiz.business_settings)
+          ? previewBiz.business_settings[0]
+          : previewBiz.business_settings;
+
+        if (ownedBusinesses.length === 0) {
+          ownedBusinesses.push({
+            id: previewBiz.id,
+            name: previewBiz.name,
+            slug: previewBiz.slug,
+            description: previewBiz.description ?? null,
+            phone_e164: previewBiz.phone_e164,
+            email: previewBiz.email ?? null,
+            address: previewBiz.address ?? null,
+            city: previewBiz.city ?? null,
+            state: previewBiz.state ?? null,
+            pincode: previewBiz.pincode ?? null,
+            operating_hours:
+              (previewBiz.operating_hours as Record<
+                string,
+                { open: string; close: string; closed: boolean }
+              >) ?? {},
+            branch_count: previewBiz.branch_count ?? 1,
+            approval_status: previewBiz.approval_status,
+            rejection_reason: null,
+            pilot_mode: previewBiz.pilot_mode,
+            category_slug: cat?.slug ?? null,
+            category_name: cat?.name ?? null,
+            settings: sRow
+              ? {
+                  currency: sRow.currency,
+                  tax_enabled: sRow.tax_enabled,
+                  loyalty_enabled: sRow.loyalty_enabled,
+                  upi_id:
+                    typeof (sRow.enabled_modules as Record<string, unknown>)
+                      ?.upi_id === "string"
+                      ? ((sRow.enabled_modules as Record<string, unknown>)
+                          .upi_id as string)
+                      : null,
+                  upi_qr_image:
+                    typeof (sRow.enabled_modules as Record<string, unknown>)
+                      ?.upi_qr_image === "string"
+                      ? ((sRow.enabled_modules as Record<string, unknown>)
+                          .upi_qr_image as string)
+                      : null,
+                  enabled_modules: Object.fromEntries(
+                    Object.entries(
+                      (sRow.enabled_modules as Record<string, unknown>) ?? {}
+                    ).filter(
+                      (entry): entry is [string, boolean] =>
+                        typeof entry[1] === "boolean"
+                    )
+                  ),
+                }
+              : null,
+          });
+        }
+
+        if (employeeAssignments.length === 0) {
+          employeeAssignments.push({
+            id: `superadmin-${previewBiz.id}`,
+            business_id: previewBiz.id,
+            business_name: previewBiz.name,
+            category_slug: cat?.slug ?? null,
+            category_name: cat?.name ?? null,
+            business_approval_status: previewBiz.approval_status,
+            role_title: "Super Admin Direct Staff Access",
+            status: "active",
+            permissions: {
+              can_bill: true,
+              can_scan_qr: true,
+              can_register_customers: true,
+              can_manage_appointments: true,
+              can_manage_inventory: true,
+              can_view_cost_price: true,
+              can_view_reports: true,
+            },
+          });
+        }
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  }
+
   return {
     userId: user.id,
     email: resolvedEmail,
-    fullName:
-      profile?.full_name ??
-      (user.user_metadata?.full_name as string | undefined) ??
-      user.email?.split("@")[0] ??
-      "User",
+    fullName: canHoldSuperAdmin
+      ? profile?.full_name ?? EXCLUSIVE_SUPER_ADMIN_NAME
+      : profile?.full_name ??
+        (user.user_metadata?.full_name as string | undefined) ??
+        user.email?.split("@")[0] ??
+        "User",
     phoneE164: resolvedPhone,
     roles,
     ownedBusinesses,

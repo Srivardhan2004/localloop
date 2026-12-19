@@ -6,7 +6,7 @@ import {
   getSupabaseServiceRoleEnv,
 } from "@/lib/supabase/env";
 import { normalizeIndianPhone } from "@/lib/auth/phone";
-import { type AppRole, getDashboardPathForRoles } from "@/lib/auth/roles";
+import { type AppRole } from "@/lib/auth/roles";
 import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { loginSchema } from "@/lib/validators/auth";
@@ -164,6 +164,6 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     roles,
-    redirectTo: getDashboardPathForRoles(roles),
+    redirectTo: "/portal",
   });
 }

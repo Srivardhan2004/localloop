@@ -28,6 +28,19 @@ export default async function CustomerDashboardPage() {
     .eq("id", user.userId)
     .maybeSingle();
 
+  if (!customerRecord && user.phoneE164) {
+    try {
+      await admin.from("customers").upsert({
+        id: user.userId,
+        normalized_phone: user.phoneE164,
+        marketing_opt_in: false,
+        referral_code: `LL-${user.userId.slice(0, 6).toUpperCase()}`,
+      });
+    } catch {
+      // Non-blocking fallback
+    }
+  }
+
   const phone = customerRecord?.normalized_phone ?? user.phoneE164 ?? null;
 
   if (phone) {

@@ -90,6 +90,8 @@ export default async function VendorEmployeesPage() {
       navItems={blueprint.defaultNav}
     >
       <EmployeesPanel
+        businessIdCode={primaryBusiness.slug}
+        businessUuid={primaryBusiness.id}
         initialEmployees={employees}
         branches={(branchRows ?? []) as BranchItem[]}
       />

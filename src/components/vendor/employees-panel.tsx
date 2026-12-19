@@ -47,15 +47,20 @@ const DEFAULT_PERMISSIONS: EmployeePermissions = {
 };
 
 export function EmployeesPanel({
+  businessIdCode,
+  businessUuid,
   initialEmployees,
   branches,
 }: {
+  businessIdCode?: string;
+  businessUuid?: string;
   initialEmployees: EmployeeListItem[];
   branches: BranchItem[];
 }) {
   const router = useRouter();
   const [employees, setEmployees] =
     useState<EmployeeListItem[]>(initialEmployees);
+  const [copiedId, setCopiedId] = useState(false);
 
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -153,11 +158,12 @@ export function EmployeesPanel({
     }
   }
 
-  async function toggleStatus(emp: EmployeeListItem) {
+  async function setEmployeeStatus(
+    emp: EmployeeListItem,
+    nextStatus: "active" | "disabled"
+  ) {
     setBusyId(emp.id);
     setError(null);
-    const nextStatus = emp.status === "active" ? "disabled" : "active";
-
     try {
       const res = await fetch(`/api/vendor/employees/${emp.id}`, {
         method: "PATCH",
@@ -170,14 +176,110 @@ export function EmployeesPanel({
             item.id === emp.id ? { ...item, status: nextStatus } : item
           )
         );
+      } else {
+        const d = (await res.json()) as { error?: string };
+        setError(d.error ?? "Failed to update staff status.");
       }
     } finally {
       setBusyId(null);
     }
   }
 
+  async function toggleStatus(emp: EmployeeListItem) {
+    const nextStatus = emp.status === "active" ? "disabled" : "active";
+    await setEmployeeStatus(emp, nextStatus);
+  }
+
+  const pendingStaff = employees.filter((e) => e.status === "invited");
+
   return (
     <div className="space-y-6">
+      {/* Business ID Card for Staff Onboarding */}
+      {businessIdCode && (
+        <Card className="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/20">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
+            <div>
+              <p className="text-sm font-semibold text-indigo-950 dark:text-indigo-100">
+                Your Business ID for Staff Login
+              </p>
+              <p className="text-slate-600 dark:text-slate-300">
+                Share this Business ID with staff so they can request access from
+                Business Portal → Staff:{" "}
+                <code className="rounded bg-white px-2 py-0.5 font-bold text-indigo-700 dark:bg-slate-900 dark:text-indigo-300">
+                  {businessIdCode}
+                </code>
+                {businessUuid ? (
+                  <span className="ml-2 text-[11px] text-slate-400">
+                    (ID: {businessUuid})
+                  </span>
+                ) : null}
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (typeof navigator !== "undefined" && navigator.clipboard) {
+                  navigator.clipboard.writeText(businessIdCode);
+                  setCopiedId(true);
+                  setTimeout(() => setCopiedId(false), 2000);
+                }
+              }}
+            >
+              {copiedId ? "Copied Business ID!" : "Copy Business ID"}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Pending Staff Approval Requests */}
+      {pendingStaff.length > 0 && (
+        <Card className="border-amber-300 bg-amber-50/50 dark:border-amber-900 dark:bg-amber-950/20">
+          <CardHeader>
+            <h2 className="font-semibold text-amber-950 dark:text-amber-200">
+              Pending Staff Approval Requests ({pendingStaff.length})
+            </h2>
+            <p className="text-xs text-amber-800 dark:text-amber-300">
+              New staff members who entered your Business ID are waiting here for
+              your approval.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {pendingStaff.map((emp) => (
+              <div
+                key={emp.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white p-3 text-xs dark:border-amber-800 dark:bg-slate-900"
+              >
+                <div>
+                  <p className="text-sm font-semibold">{emp.full_name}</p>
+                  <p className="text-slate-500">
+                    {emp.role_title} · {emp.phone_e164} · {emp.email}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    disabled={busyId === emp.id}
+                    onClick={() => setEmployeeStatus(emp, "active")}
+                  >
+                    Approve Staff
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busyId === emp.id}
+                    onClick={() => setEmployeeStatus(emp, "disabled")}
+                  >
+                    Reject / Remove
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       {error && (
         <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />

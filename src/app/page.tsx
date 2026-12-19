@@ -13,7 +13,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { getCurrentUserContext, getDashboardPathForRoles } from "@/lib/auth/rbac";
+import { getCurrentUserContext } from "@/lib/auth/rbac";
 import {
   getSupabasePublicEnv,
   getSupabaseServiceRoleEnv,
@@ -24,7 +24,7 @@ export const instant = false;
 export default async function HomePage() {
   const user = await getCurrentUserContext();
   if (user) {
-    redirect(getDashboardPathForRoles(user.roles));
+    redirect("/portal");
   }
 
   const pub = getSupabasePublicEnv();

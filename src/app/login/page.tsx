@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Store } from "lucide-react";
 import { LoginForm } from "@/components/auth/login-form";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { getCurrentUserContext, getDashboardPathForRoles } from "@/lib/auth/rbac";
+import { getCurrentUserContext } from "@/lib/auth/rbac";
 
 export const instant = false;
 
@@ -14,7 +14,7 @@ export default async function LoginPage({
 }) {
   const user = await getCurrentUserContext();
   if (user) {
-    redirect(getDashboardPathForRoles(user.roles));
+    redirect("/portal");
   }
 
   const params = await searchParams;

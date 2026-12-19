@@ -6,6 +6,7 @@ import {
   computePlatformSubscriptionMetrics,
   computeSubscriptionAmountInr,
   DEFAULT_SUBSCRIPTION_PLANS,
+  getSubscriptionPlanLimits,
   verifyRazorpayPaymentSignature,
 } from "@/lib/billing/subscriptions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -115,10 +116,17 @@ export async function GET() {
   });
 
   return NextResponse.json({
-    plans: (plansRes.data ?? []).map((p) => ({
-      ...p,
-      monthly_price_inr: Number(p.monthly_price_inr) || 0,
-    })),
+    plans: (plansRes.data ?? []).map((p) => {
+      const limits = getSubscriptionPlanLimits(p.code);
+      return {
+        ...p,
+        name: limits.displayName,
+        tierLabel: limits.tierLabel,
+        max_businesses: limits.maxBusinesses,
+        max_staff: limits.maxStaff,
+        monthly_price_inr: Number(p.monthly_price_inr) || 0,
+      };
+    }),
     subscriptions,
     invoices,
     businesses: bizListRes.data ?? [],

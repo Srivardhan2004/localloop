@@ -49,8 +49,16 @@ export function DashboardShell({
             </div>
           </div>
 
-          <div>
+          <div className="space-y-1.5">
             <Badge variant="info">{ROLE_LABELS[role]}</Badge>
+            <div>
+              <Link
+                href="/portal"
+                className="inline-block text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                Switch Portal / Role
+              </Link>
+            </div>
           </div>
 
           <nav className="space-y-1">

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
 import { hasRequiredRole } from "@/lib/auth/roles";
+import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
+import { getSubscriptionPlanLimits } from "@/lib/billing/subscriptions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
@@ -18,6 +20,36 @@ export async function GET() {
   const business = ctx.ownedBusinesses[0];
   if (!business) {
     return NextResponse.json({ error: "Business not found." }, { status: 404 });
+  }
+
+  // Enforce plan staff limits (Basic = 3, Medium = 10, Premium = 30) unless Super Admin
+  const isSuperAdmin = isAuthorizedSuperAdminIdentity(ctx.email, ctx.phoneE164);
+  if (!isSuperAdmin) {
+    const adminCheck = createAdminClient();
+    const [{ data: subRows }, { count: currentStaffCount }] = await Promise.all([
+      adminCheck
+        .from("subscriptions")
+        .select("plan_code, status, ends_at")
+        .eq("business_id", business.id)
+        .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .limit(1),
+      adminCheck
+        .from("business_employees")
+        .select("id", { count: "exact", head: true })
+        .eq("business_id", business.id)
+        .in("status", ["active", "invited"]),
+    ]);
+    const activeSub = subRows?.[0];
+    const limits = getSubscriptionPlanLimits(activeSub?.plan_code);
+    if ((currentStaffCount ?? 0) >= limits.maxStaff) {
+      return NextResponse.json(
+        {
+          error: `Staff limit reached for your ${limits.displayName} plan (max ${limits.maxStaff} staff). Upgrade your membership in /vendor/billing to add more staff.`,
+        },
+        { status: 403 }
+      );
+    }
   }
 
   const admin = createAdminClient();
@@ -82,6 +114,36 @@ export async function POST(request: Request) {
   const business = ctx.ownedBusinesses[0];
   if (!business) {
     return NextResponse.json({ error: "Business not found." }, { status: 404 });
+  }
+
+  // Enforce plan staff limits (Basic = 3, Medium = 10, Premium = 30) unless Super Admin
+  const isSuperAdmin = isAuthorizedSuperAdminIdentity(ctx.email, ctx.phoneE164);
+  if (!isSuperAdmin) {
+    const adminCheck = createAdminClient();
+    const [{ data: subRows }, { count: currentStaffCount }] = await Promise.all([
+      adminCheck
+        .from("subscriptions")
+        .select("plan_code, status, ends_at")
+        .eq("business_id", business.id)
+        .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .limit(1),
+      adminCheck
+        .from("business_employees")
+        .select("id", { count: "exact", head: true })
+        .eq("business_id", business.id)
+        .in("status", ["active", "invited"]),
+    ]);
+    const activeSub = subRows?.[0];
+    const limits = getSubscriptionPlanLimits(activeSub?.plan_code);
+    if ((currentStaffCount ?? 0) >= limits.maxStaff) {
+      return NextResponse.json(
+        {
+          error: `Staff limit reached for your ${limits.displayName} plan (max ${limits.maxStaff} staff). Upgrade your membership in /vendor/billing to add more staff.`,
+        },
+        { status: 403 }
+      );
+    }
   }
 
   let body: unknown;

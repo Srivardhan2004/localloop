@@ -21,8 +21,11 @@ import { buildUpiPaymentUri } from "@/lib/sales/upi";
 interface PlanRow {
   code: "starter" | "growth" | "premium";
   name: string;
+  tierLabel?: string;
   monthly_price_inr: number;
   max_branches: number;
+  max_businesses?: number;
+  max_staff?: number;
   daily_message_limit: number;
   features: string[];
   is_active: boolean;
@@ -364,9 +367,11 @@ export function VendorBillingPanel() {
           return (
             <Card key={p.code}>
               <CardHeader>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-base font-bold">{p.name}</span>
-                  <Badge variant="info">{p.max_branches} branch(es)</Badge>
+                  <Badge variant="info">
+                    {p.tierLabel ?? `${p.max_branches} branch(es)`}
+                  </Badge>
                 </div>
                 <p className="mt-1 text-2xl font-bold">
                   ₹{price.toLocaleString("en-IN")}

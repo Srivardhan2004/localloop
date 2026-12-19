@@ -3,8 +3,10 @@ import crypto from "node:crypto";
 export interface PlanDefinition {
   code: "starter" | "growth" | "premium";
   name: string;
+  tierLabel: string;
   monthly_price_inr: number;
   max_branches: number;
+  max_staff: number;
   daily_message_limit: number;
   features: string[];
   is_active: boolean;
@@ -13,46 +15,92 @@ export interface PlanDefinition {
 export const DEFAULT_SUBSCRIPTION_PLANS: PlanDefinition[] = [
   {
     code: "starter",
-    name: "Starter",
+    name: "Basic",
+    tierLabel: "Basic (1 Business · 3 Staff)",
     monthly_price_inr: 299,
     max_branches: 1,
+    max_staff: 3,
     daily_message_limit: 250,
     features: [
+      "1 Business · up to 3 Staff members",
       "Core inventory & POS billing",
-      "Customer CRM & consent tracking",
-      "Digital QR loyalty card",
+      "Customer CRM & digital QR loyalty card",
     ],
     is_active: true,
   },
   {
     code: "growth",
-    name: "Growth",
+    name: "Medium",
+    tierLabel: "Medium (3 Businesses · 10 Staff)",
     monthly_price_inr: 499,
     max_branches: 3,
+    max_staff: 10,
     daily_message_limit: 500,
     features: [
-      "Everything in Starter",
+      "Up to 3 Businesses · up to 10 Staff members",
       "Expiry alert centre & clearance",
-      "Salon & Car Wash modules",
-      "WhatsApp/In-App campaigns",
+      "Salon & Car Wash modules + MSG91 Campaigns",
     ],
     is_active: true,
   },
   {
     code: "premium",
     name: "Premium",
+    tierLabel: "Premium (5–10 Businesses · 20–30 Staff)",
     monthly_price_inr: 999,
     max_branches: 10,
+    max_staff: 30,
     daily_message_limit: 2000,
     features: [
-      "Everything in Growth",
+      "5–10 Businesses · 20–30 Staff members",
       "Gym & Medical Store modules",
-      "AI Business Assistant",
-      "Multi-branch analytics & priority support",
+      "AI Business Assistant & priority support",
     ],
     is_active: true,
   },
 ];
+
+export function getSubscriptionPlanLimits(planCode: string | null | undefined): {
+  displayName: string;
+  tierLabel: string;
+  maxBusinesses: number;
+  maxStaff: number;
+} {
+  switch ((planCode ?? "").toLowerCase()) {
+    case "growth":
+    case "medium":
+      return {
+        displayName: "Medium",
+        tierLabel: "Medium (3 Businesses · 10 Staff)",
+        maxBusinesses: 3,
+        maxStaff: 10,
+      };
+    case "premium":
+      return {
+        displayName: "Premium",
+        tierLabel: "Premium (5–10 Businesses · 20–30 Staff)",
+        maxBusinesses: 10,
+        maxStaff: 30,
+      };
+    default:
+      return {
+        displayName: "Basic",
+        tierLabel: "Basic (1 Business · 3 Staff)",
+        maxBusinesses: 1,
+        maxStaff: 3,
+      };
+  }
+}
+
+export function isMembershipActive(
+  subscriptions: ReadonlyArray<{ status: string; ends_at: string | null }>,
+  now: Date = new Date()
+): boolean {
+  return subscriptions.some((s) => {
+    if (s.status !== "active" || !s.ends_at) return false;
+    return new Date(s.ends_at).getTime() > now.getTime();
+  });
+}
 
 export function computeSubscriptionAmountInr(
   monthlyPriceInr: number,

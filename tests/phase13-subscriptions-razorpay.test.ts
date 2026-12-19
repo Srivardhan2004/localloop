@@ -5,6 +5,8 @@ import {
   computeMembershipCountdown,
   computePlatformSubscriptionMetrics,
   computeSubscriptionAmountInr,
+  getSubscriptionPlanLimits,
+  isMembershipActive,
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature,
 } from "../src/lib/billing/subscriptions.ts";
@@ -195,5 +197,33 @@ describe("Phase 13: Subscription Zod schemas", () => {
       pilotMode: true,
     });
     assert.equal(pendingCountdown.state, "pending_verification");
+
+    const basic = getSubscriptionPlanLimits("starter");
+    const medium = getSubscriptionPlanLimits("growth");
+    const premium = getSubscriptionPlanLimits("premium");
+    assert.equal(basic.displayName, "Basic");
+    assert.equal(basic.maxBusinesses, 1);
+    assert.equal(basic.maxStaff, 3);
+    assert.equal(medium.displayName, "Medium");
+    assert.equal(medium.maxBusinesses, 3);
+    assert.equal(medium.maxStaff, 10);
+    assert.equal(premium.displayName, "Premium");
+    assert.equal(premium.maxBusinesses, 10);
+    assert.equal(premium.maxStaff, 30);
+
+    assert.equal(
+      isMembershipActive(
+        [{ status: "active", ends_at: "2027-02-17T00:00:00.000Z" }],
+        new Date("2026-12-19T00:00:00.000Z")
+      ),
+      true
+    );
+    assert.equal(
+      isMembershipActive(
+        [{ status: "pending", ends_at: null }],
+        new Date("2026-12-19T00:00:00.000Z")
+      ),
+      false
+    );
   });
 });
