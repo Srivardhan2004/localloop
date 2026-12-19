@@ -7,6 +7,7 @@ import {
 } from "@/lib/supabase/env";
 import { normalizeIndianPhone } from "@/lib/auth/phone";
 import { type AppRole, getDashboardPathForRoles } from "@/lib/auth/roles";
+import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { loginSchema } from "@/lib/validators/auth";
 
@@ -122,12 +123,43 @@ export async function POST(request: Request) {
     );
   }
 
+  const { data: profileRow } = await supabase
+    .from("user_profiles")
+    .select("email, phone_e164")
+    .eq("id", signInData.user.id)
+    .maybeSingle();
+
+  const resolvedAcctEmail = profileRow?.email ?? signInData.user.email ?? null;
+  const resolvedAcctPhone =
+    profileRow?.phone_e164 ??
+    (typeof signInData.user.user_metadata?.phone_e164 === "string"
+      ? signInData.user.user_metadata.phone_e164
+      : null);
+
+  const canBeSuperAdmin = isAuthorizedSuperAdminIdentity(
+    resolvedAcctEmail,
+    resolvedAcctPhone
+  );
+
+  // If the exclusive Super Admin logs in with their verified email + mobile, ensure role row exists.
+  if (canBeSuperAdmin && getSupabaseServiceRoleEnv().isConfigured) {
+    const admin = createAdminClient();
+    await admin
+      .from("user_roles")
+      .upsert(
+        { user_id: signInData.user.id, role: "super_admin" },
+        { onConflict: "user_id,role" }
+      );
+  }
+
   const { data: roleRows } = await supabase
     .from("user_roles")
     .select("role")
     .eq("user_id", signInData.user.id);
 
-  const roles = (roleRows ?? []).map((r) => r.role as AppRole);
+  const roles = (roleRows ?? [])
+    .map((r) => r.role as AppRole)
+    .filter((r) => (r === "super_admin" ? canBeSuperAdmin : true));
 
   return NextResponse.json({
     ok: true,

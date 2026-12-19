@@ -147,3 +147,112 @@ export function computePlatformSubscriptionMetrics(params: {
     failedPaymentsCount,
   };
 }
+
+export interface MembershipCountdown {
+  state: "active" | "pending_verification" | "expired" | "pilot";
+  planName: string;
+  label: string;
+  detail: string;
+  monthsRemaining: number;
+  daysRemaining: number;
+  totalDaysLeft: number;
+  expiresAtIso: string | null;
+}
+
+export function computeMembershipCountdown(params: {
+  subscriptions: ReadonlyArray<{
+    plan_name: string;
+    status: string;
+    ends_at: string | null;
+  }>;
+  pilotMode: boolean;
+  now?: Date;
+}): MembershipCountdown {
+  const now = params.now ?? new Date();
+  const active = params.subscriptions.find((s) => s.status === "active");
+  const pending = params.subscriptions.find((s) => s.status === "pending");
+
+  if (active && active.ends_at) {
+    const endMs = new Date(active.ends_at).getTime();
+    const diffMs = endMs - now.getTime();
+    if (diffMs > 0) {
+      const totalDaysLeft = Math.max(
+        1,
+        Math.ceil(diffMs / (24 * 60 * 60 * 1000))
+      );
+      const monthsRemaining = Math.floor(totalDaysLeft / 30);
+      const daysRemaining = totalDaysLeft % 30;
+      const parts: string[] = [];
+      if (monthsRemaining > 0) {
+        parts.push(
+          `${monthsRemaining} ${monthsRemaining === 1 ? "month" : "months"}`
+        );
+      }
+      parts.push(`${daysRemaining} ${daysRemaining === 1 ? "day" : "days"}`);
+
+      return {
+        state: "active",
+        planName: active.plan_name,
+        label: `${parts.join(", ")} remaining`,
+        detail: `Expires on ${new Date(active.ends_at).toLocaleDateString("en-IN", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        })}`,
+        monthsRemaining,
+        daysRemaining,
+        totalDaysLeft,
+        expiresAtIso: active.ends_at,
+      };
+    }
+
+    return {
+      state: "expired",
+      planName: active.plan_name,
+      label: "Membership expired",
+      detail: "Renew via Super Admin UPI QR in Subscription Billing.",
+      monthsRemaining: 0,
+      daysRemaining: 0,
+      totalDaysLeft: 0,
+      expiresAtIso: active.ends_at,
+    };
+  }
+
+  if (pending) {
+    return {
+      state: "pending_verification",
+      planName: pending.plan_name,
+      label: "Verification pending (up to 24 hrs)",
+      detail:
+        "Your dashboard & paid membership will be visible within 24 hours after paying the subscription and Super Admin approval.",
+      monthsRemaining: 0,
+      daysRemaining: 0,
+      totalDaysLeft: 0,
+      expiresAtIso: null,
+    };
+  }
+
+  if (!params.pilotMode) {
+    return {
+      state: "expired",
+      planName: "No Active Plan",
+      label: "Membership inactive",
+      detail: "Choose a plan and pay via Super Admin UPI QR to activate.",
+      monthsRemaining: 0,
+      daysRemaining: 0,
+      totalDaysLeft: 0,
+      expiresAtIso: null,
+    };
+  }
+
+  return {
+    state: "pilot",
+    planName: "Free Pilot",
+    label: "Free Pilot Active",
+    detail: "Upgrade anytime via Super Admin UPI QR in Subscription Billing.",
+    monthsRemaining: 0,
+    daysRemaining: 0,
+    totalDaysLeft: 0,
+    expiresAtIso: null,
+  };
+}

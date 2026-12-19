@@ -9,6 +9,11 @@ const normalizedPhoneSchema = z
     message: "Enter a valid 10-digit Indian mobile number (e.g. 9876543210).",
   });
 
+const otpCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, "Enter the 6-digit verification code sent to your email.");
+
 export const loginSchema = z.object({
   identifier: z
     .string()
@@ -17,11 +22,39 @@ export const loginSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters."),
 });
 
+export const sendSignupOtpSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address.").toLowerCase(),
+  phone: normalizedPhoneSchema.optional(),
+  channel: z.enum(["email", "sms"]).default("email"),
+});
+
+export const forgotPasswordSendSchema = z.object({
+  action: z.literal("send"),
+  identifier: z
+    .string()
+    .trim()
+    .min(3, "Enter your registered email address or 10-digit mobile number."),
+});
+
+export const forgotPasswordResetSchema = z.object({
+  action: z.literal("reset"),
+  identifier: z
+    .string()
+    .trim()
+    .min(3, "Enter your registered email address or 10-digit mobile number."),
+  otp: otpCodeSchema,
+  newPassword: z
+    .string()
+    .min(8, "New password must be at least 8 characters.")
+    .max(72, "Password must be 72 characters or fewer."),
+});
+
 export const customerRegisterSchema = z.object({
   accountType: z.literal("customer"),
   fullName: z.string().trim().min(2, "Full name must be at least 2 characters."),
   phone: normalizedPhoneSchema,
   email: z.string().trim().email("Enter a valid email address.").toLowerCase(),
+  otp: otpCodeSchema,
   password: z
     .string()
     .min(8, "Password must be at least 8 characters.")
@@ -34,6 +67,7 @@ export const businessOwnerRegisterSchema = z.object({
   fullName: z.string().trim().min(2, "Owner full name must be at least 2 characters."),
   phone: normalizedPhoneSchema,
   email: z.string().trim().email("Enter a valid email address.").toLowerCase(),
+  otp: otpCodeSchema,
   password: z
     .string()
     .min(8, "Password must be at least 8 characters.")

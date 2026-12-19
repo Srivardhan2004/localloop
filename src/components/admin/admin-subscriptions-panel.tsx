@@ -4,14 +4,17 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
   CreditCard,
   IndianRupee,
+  QrCode,
   Settings2,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { computeMembershipCountdown } from "@/lib/billing/subscriptions";
 
 interface AdminPlanRow {
   code: "starter" | "growth" | "premium";
@@ -30,8 +33,16 @@ interface AdminSubRow {
   amount_inr: number;
   status: string;
   billing_cycle: string;
+  starts_at: string;
   ends_at: string | null;
+  razorpay_payment_id?: string | null;
   businesses: { name: string } | Array<{ name: string }> | null;
+}
+
+interface AdminUpiConfig {
+  upiId: string;
+  payeeName: string;
+  qrImage: string;
 }
 
 interface AdminBizOption {
@@ -45,6 +56,7 @@ interface AdminSubsPayload {
   plans: AdminPlanRow[];
   subscriptions: AdminSubRow[];
   businesses: AdminBizOption[];
+  adminUpiConfig?: AdminUpiConfig;
   metrics: {
     activePaidSubscriptions: number;
     pilotSubscriptions: number;
@@ -63,6 +75,11 @@ export function AdminSubscriptionsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  // Admin UPI QR config state
+  const [adminUpiId, setAdminUpiId] = useState("");
+  const [adminPayeeName, setAdminPayeeName] = useState("LocalLoop Platform");
+  const [adminQrImage, setAdminQrImage] = useState("");
 
   // Plan edit state
   const [planDrafts, setPlanDrafts] = useState<Record<string, AdminPlanRow>>({});
@@ -84,6 +101,11 @@ export function AdminSubscriptionsPanel() {
         setMigrationMissing(false);
         setError(null);
         setData(json as AdminSubsPayload);
+        if (json.adminUpiConfig) {
+          setAdminUpiId(json.adminUpiConfig.upiId ?? "");
+          setAdminPayeeName(json.adminUpiConfig.payeeName ?? "LocalLoop Platform");
+          setAdminQrImage(json.adminUpiConfig.qrImage ?? "");
+        }
         const drafts: Record<string, AdminPlanRow> = {};
         for (const p of json.plans ?? []) {
           drafts[p.code] = p;
@@ -110,6 +132,11 @@ export function AdminSubscriptionsPanel() {
         } else {
           setMigrationMissing(false);
           setData(json as AdminSubsPayload);
+          if (json.adminUpiConfig) {
+            setAdminUpiId(json.adminUpiConfig.upiId ?? "");
+            setAdminPayeeName(json.adminUpiConfig.payeeName ?? "LocalLoop Platform");
+            setAdminQrImage(json.adminUpiConfig.qrImage ?? "");
+          }
           const drafts: Record<string, AdminPlanRow> = {};
           for (const p of json.plans ?? []) {
             drafts[p.code] = p;
@@ -188,6 +215,74 @@ export function AdminSubscriptionsPanel() {
       }
     } catch {
       setError("Network error assigning subscription.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function saveAdminUpi(e: React.FormEvent) {
+    e.preventDefault();
+    setBusyId("admin_upi");
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/subscriptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_admin_upi",
+          upiId: adminUpiId,
+          payeeName: adminPayeeName,
+          qrImage: adminQrImage,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? "Failed to save Super Admin UPI QR.");
+      } else {
+        setNotice("Super Admin Subscription UPI QR updated for all owners.");
+        await refresh();
+      }
+    } catch {
+      setError("Network error saving Super Admin UPI QR.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function reviewPendingUpi(
+    subscriptionId: string,
+    decision: "approve_upi_payment" | "reject_upi_payment"
+  ) {
+    setBusyId(subscriptionId);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/subscriptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: decision,
+          subscriptionId,
+          reason:
+            decision === "reject_upi_payment"
+              ? "UTR not matched in Super Admin bank statement."
+              : "",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? "Failed to review UPI payment.");
+      } else {
+        setNotice(
+          decision === "approve_upi_payment"
+            ? "Subscription approved and activated immediately!"
+            : "Pending UPI payment rejected."
+        );
+        await refresh();
+      }
+    } catch {
+      setError("Network error reviewing subscription payment.");
     } finally {
       setBusyId(null);
     }
@@ -283,6 +378,178 @@ export function AdminSubscriptionsPanel() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Pending Owner UPI Payments (1-Click Approval) */}
+      <Card className="border-amber-200 dark:border-amber-900">
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-amber-600" />
+              <h2 className="font-semibold">
+                Pending Subscription UPI Approvals (
+                {(data?.subscriptions ?? []).filter((s) => s.status === "pending").length}
+                )
+              </h2>
+            </div>
+            <Badge variant="warning">1-Click Activation</Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {(data?.subscriptions ?? []).filter((s) => s.status === "pending")
+            .length === 0 ? (
+            <p className="text-xs text-slate-500">
+              No pending UPI UTR submissions right now.
+            </p>
+          ) : (
+            (data?.subscriptions ?? [])
+              .filter((s) => s.status === "pending")
+              .map((s) => {
+                const biz = Array.isArray(s.businesses)
+                  ? s.businesses[0]
+                  : s.businesses;
+                return (
+                  <div
+                    key={s.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-xs dark:border-amber-900/60 dark:bg-amber-950/20"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold">
+                        {biz?.name ?? "Business"} — {s.plan_name} (₹
+                        {s.amount_inr}/{s.billing_cycle})
+                      </p>
+                      <p className="mt-0.5 text-slate-600 dark:text-slate-300">
+                        UTR / Reference:{" "}
+                        <code className="rounded bg-white px-1.5 py-0.5 font-bold dark:bg-slate-900">
+                          {s.razorpay_payment_id ?? "N/A"}
+                        </code>{" "}
+                        · Submitted{" "}
+                        {new Date(s.starts_at).toLocaleString("en-IN")}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        disabled={busyId === s.id}
+                        onClick={() =>
+                          reviewPendingUpi(s.id, "approve_upi_payment")
+                        }
+                      >
+                        Approve &amp; Activate
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busyId === s.id}
+                        onClick={() =>
+                          reviewPendingUpi(s.id, "reject_upi_payment")
+                        }
+                      >
+                        Reject
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Super Admin Subscription UPI QR Config */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <QrCode className="h-4 w-4 text-indigo-600" />
+            <h2 className="font-semibold">
+              Super Admin Subscription UPI &amp; Custom QR (Shown in /vendor/billing)
+            </h2>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={saveAdminUpi} className="grid gap-4 md:grid-cols-3">
+            <div className="space-y-2 md:col-span-2">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">
+                    Your Super Admin UPI ID
+                  </label>
+                  <Input
+                    value={adminUpiId}
+                    onChange={(e) => setAdminUpiId(e.target.value)}
+                    placeholder="e.g. srivardhan@okaxis"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">
+                    Payee Display Name
+                  </label>
+                  <Input
+                    value={adminPayeeName}
+                    onChange={(e) => setAdminPayeeName(e.target.value)}
+                    placeholder="LocalLoop Platform"
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">
+                  Upload Custom Merchant QR Image (PNG / JPG / WEBP, max 300 KB)
+                </label>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 300 * 1024) {
+                      setError("QR image must be 300 KB or smaller.");
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === "string") {
+                        setAdminQrImage(reader.result);
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                  className="block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:font-semibold file:text-indigo-700"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" size="sm" disabled={busyId === "admin_upi"}>
+                  {busyId === "admin_upi" ? "Saving QR..." : "Save Admin UPI QR"}
+                </Button>
+                {adminQrImage && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setAdminQrImage("")}
+                  >
+                    Remove Uploaded QR
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+              {adminQrImage ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={adminQrImage}
+                  alt="Super Admin subscription QR"
+                  className="h-32 w-32 rounded-lg border bg-white object-contain p-1"
+                />
+              ) : (
+                <p className="text-center text-xs text-slate-500">
+                  {adminUpiId
+                    ? `Dynamic QR active for ${adminUpiId}`
+                    : "Upload QR image or enter UPI ID"}
+                </p>
+              )}
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
       {/* Plan Configuration */}
       <Card>
@@ -463,6 +730,17 @@ export function AdminSubscriptionsPanel() {
                       {biz?.name ?? "Business"}
                     </span>{" "}
                     · {s.plan_name} (₹{s.amount_inr}/{s.billing_cycle})
+                    {s.ends_at && s.status === "active" && (
+                      <span className="ml-2 text-emerald-700 dark:text-emerald-300">
+                        ·{" "}
+                        {
+                          computeMembershipCountdown({
+                            subscriptions: [s],
+                            pilotMode: false,
+                          }).label
+                        }
+                      </span>
+                    )}
                   </div>
                   <Badge
                     variant={

@@ -4,13 +4,19 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
   CreditCard,
+  QrCode,
   Receipt,
   ShieldCheck,
 } from "lucide-react";
+import { QrCodeImage } from "@/components/customer/qr-card-svg";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { computeMembershipCountdown } from "@/lib/billing/subscriptions";
+import { buildUpiPaymentUri } from "@/lib/sales/upi";
 
 interface PlanRow {
   code: "starter" | "growth" | "premium";
@@ -42,6 +48,12 @@ interface InvoiceRow {
   issued_at: string;
 }
 
+interface AdminUpiConfig {
+  upiId: string;
+  payeeName: string;
+  qrImage: string;
+}
+
 export function VendorBillingPanel() {
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
@@ -49,6 +61,15 @@ export function VendorBillingPanel() {
   const [pilotMode, setPilotMode] = useState(true);
   const [paidCheckoutEnabled, setPaidCheckoutEnabled] = useState(false);
   const [razorpayConfigured, setRazorpayConfigured] = useState(false);
+  const [adminUpiConfig, setAdminUpiConfig] = useState<AdminUpiConfig>({
+    upiId: "",
+    payeeName: "LocalLoop Platform",
+    qrImage: "",
+  });
+  const [selectedPlanCode, setSelectedPlanCode] = useState<
+    PlanRow["code"] | null
+  >("starter");
+  const [utrReference, setUtrReference] = useState("");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">(
     "monthly"
   );
@@ -77,6 +98,7 @@ export function VendorBillingPanel() {
         setPilotMode(json.currentBusiness?.pilot_mode ?? true);
         setPaidCheckoutEnabled(Boolean(json.paidCheckoutEnabled));
         setRazorpayConfigured(Boolean(json.razorpayConfigured));
+        if (json.adminUpiConfig) setAdminUpiConfig(json.adminUpiConfig);
       }
     } catch {
       setError("Network error loading subscription billing.");
@@ -106,6 +128,7 @@ export function VendorBillingPanel() {
           setPilotMode(json.currentBusiness?.pilot_mode ?? true);
           setPaidCheckoutEnabled(Boolean(json.paidCheckoutEnabled));
           setRazorpayConfigured(Boolean(json.razorpayConfigured));
+          if (json.adminUpiConfig) setAdminUpiConfig(json.adminUpiConfig);
         }
       } catch {
         if (active) setError("Network error loading subscription billing.");
@@ -175,6 +198,41 @@ export function VendorBillingPanel() {
     }
   }
 
+  async function handleSubmitUpiPayment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedPlanCode) return;
+    setBusyId("submit_upi");
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/subscriptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "submit_upi_payment",
+          planCode: selectedPlanCode,
+          billingCycle,
+          utrReference,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? "Failed to submit UPI payment reference.");
+      } else {
+        setUtrReference("");
+        setNotice(
+          json.message ??
+            "Payment reference submitted! Your dashboard will be visible within 24 hours after paying the subscription and Super Admin approval."
+        );
+        await refresh();
+      }
+    } catch {
+      setError("Network error submitting payment reference.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   if (loading) {
     return (
       <Card>
@@ -185,8 +243,18 @@ export function VendorBillingPanel() {
     );
   }
 
-  const activeSub = subscriptions.find(
-    (s) => s.status === "active" || s.status === "pilot"
+  const countdown = computeMembershipCountdown({
+    subscriptions,
+    pilotMode,
+  });
+  const chosenPlan = plans.find((p) => p.code === selectedPlanCode) ?? plans[0];
+  const chosenAmountInr = chosenPlan
+    ? billingCycle === "yearly"
+      ? chosenPlan.monthly_price_inr * 10
+      : chosenPlan.monthly_price_inr
+    : 0;
+  const hasAdminQr = Boolean(
+    adminUpiConfig.qrImage || adminUpiConfig.upiId.trim()
   );
 
   return (
@@ -207,25 +275,48 @@ export function VendorBillingPanel() {
         </div>
       )}
 
-      <Card className="border-emerald-200 bg-emerald-50/40 dark:border-emerald-900 dark:bg-emerald-950/20">
+      {/* Membership Countdown & 24-Hr Activation Banner */}
+      <Card
+        className={
+          countdown.state === "active"
+            ? "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900 dark:bg-emerald-950/20"
+            : countdown.state === "pending_verification"
+              ? "border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/20"
+              : "border-indigo-200 bg-indigo-50/40 dark:border-indigo-900 dark:bg-indigo-950/20"
+        }
+      >
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
           <div className="flex items-start gap-2.5">
-            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            {countdown.state === "pending_verification" ? (
+              <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            ) : (
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            )}
             <div>
               <p className="text-sm font-semibold">
-                {pilotMode
-                  ? "Free LocalLoop Pilot Account Active"
-                  : `Current Plan: ${activeSub?.plan_name ?? "Active"}`}
+                {countdown.planName} — {countdown.label}
               </p>
               <p className="mt-0.5 text-slate-600 dark:text-slate-300">
-                {paidCheckoutEnabled && razorpayConfigured
-                  ? "Razorpay checkout is enabled for upgrades and renewals."
-                  : "No charges are active during the pilot phase. Plans below show upcoming pricing once paid billing is enabled."}
+                {countdown.detail}
               </p>
             </div>
           </div>
-          <Badge variant={pilotMode ? "success" : "info"}>
-            {pilotMode ? "Pilot Free (₹0)" : activeSub?.status ?? "Active"}
+          <Badge
+            variant={
+              countdown.state === "active" || countdown.state === "pilot"
+                ? "success"
+                : countdown.state === "pending_verification"
+                  ? "warning"
+                  : "danger"
+            }
+          >
+            {countdown.state === "active"
+              ? countdown.label
+              : countdown.state === "pending_verification"
+                ? "24-Hr Verification"
+                : countdown.state === "pilot"
+                  ? "Pilot Free (₹0)"
+                  : "Expired"}
           </Badge>
         </CardContent>
       </Card>
@@ -293,31 +384,127 @@ export function VendorBillingPanel() {
                     <li key={f}>✓ {f}</li>
                   ))}
                 </ul>
-                <Button
-                  className="w-full"
-                  variant={
-                    paidCheckoutEnabled && razorpayConfigured
-                      ? "primary"
-                      : "outline"
-                  }
-                  disabled={
-                    busyId === p.code ||
-                    !paidCheckoutEnabled ||
-                    !razorpayConfigured ||
-                    migrationMissing
-                  }
-                  onClick={() => handleStartCheckout(p.code)}
-                >
-                  <CreditCard className="h-4 w-4" />
-                  {paidCheckoutEnabled && razorpayConfigured
-                    ? `Subscribe with Razorpay`
-                    : "Included Free in Pilot"}
-                </Button>
+                <div className="space-y-2">
+                  <Button
+                    className="w-full"
+                    variant={selectedPlanCode === p.code ? "primary" : "outline"}
+                    disabled={migrationMissing}
+                    onClick={() => setSelectedPlanCode(p.code)}
+                  >
+                    <QrCode className="h-4 w-4" />
+                    {selectedPlanCode === p.code
+                      ? "Selected for UPI Payment"
+                      : `Pay ₹${price.toLocaleString("en-IN")} via Admin UPI QR`}
+                  </Button>
+                  {paidCheckoutEnabled && razorpayConfigured && (
+                    <Button
+                      className="w-full"
+                      size="sm"
+                      variant="outline"
+                      disabled={busyId === p.code || migrationMissing}
+                      onClick={() => handleStartCheckout(p.code)}
+                    >
+                      <CreditCard className="h-4 w-4" />
+                      Subscribe with Razorpay
+                    </Button>
+                  )}
+                </div>
               </CardContent>
             </Card>
           );
         })}
       </div>
+
+      {/* Super Admin Subscription UPI QR Checkout */}
+      {chosenPlan && (
+        <Card className="border-indigo-200 dark:border-indigo-900">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <QrCode className="h-4 w-4 text-indigo-600" />
+                <h2 className="font-semibold">
+                  Pay Super Admin Subscription ({chosenPlan.name} · ₹
+                  {chosenAmountInr.toLocaleString("en-IN")}/{billingCycle})
+                </h2>
+              </div>
+              <Badge variant="info">Direct UPI QR + UTR Approval</Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="grid gap-6 md:grid-cols-2">
+            <div className="flex flex-col items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 text-center dark:border-indigo-900 dark:bg-indigo-950/20">
+              {hasAdminQr ? (
+                <>
+                  {adminUpiConfig.qrImage ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={adminUpiConfig.qrImage}
+                      alt="Super Admin subscription QR"
+                      className="h-48 w-48 rounded-lg border bg-white object-contain p-1.5"
+                    />
+                  ) : (
+                    <QrCodeImage
+                      value={buildUpiPaymentUri({
+                        upiId: adminUpiConfig.upiId,
+                        businessName: adminUpiConfig.payeeName || "LocalLoop Platform",
+                        amount: chosenAmountInr,
+                        note: `${chosenPlan.code}-${billingCycle}`,
+                      })}
+                      size={180}
+                    />
+                  )}
+                  <p className="mt-2 text-sm font-bold">
+                    Scan &amp; Pay ₹{chosenAmountInr.toLocaleString("en-IN")}
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Payee: {adminUpiConfig.payeeName || "LocalLoop Platform"}
+                    {adminUpiConfig.upiId ? ` · UPI: ${adminUpiConfig.upiId}` : ""}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  Super Admin has not uploaded their subscription UPI QR yet in{" "}
+                  <code>/admin/subscriptions</code>.
+                </p>
+              )}
+            </div>
+
+            <form onSubmit={handleSubmitUpiPayment} className="space-y-3 text-xs">
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                <p className="font-semibold">24-Hour Activation Notice</p>
+                <p className="mt-1">
+                  After scanning the Super Admin QR and completing payment, enter
+                  your UPI UTR / Transaction Reference below.{" "}
+                  <strong>
+                    Your dashboard will be visible within 24 hours after paying
+                    the subscription and Super Admin approval.
+                  </strong>
+                </p>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium">
+                  UPI UTR / Transaction Reference Number
+                </label>
+                <Input
+                  value={utrReference}
+                  onChange={(e) => setUtrReference(e.target.value)}
+                  placeholder="e.g. 435198204112 (12-digit UTR)"
+                  minLength={6}
+                  required
+                />
+              </div>
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={busyId === "submit_upi" || migrationMissing}
+              >
+                {busyId === "submit_upi"
+                  ? "Submitting Payment Reference..."
+                  : `Submit ₹${chosenAmountInr.toLocaleString("en-IN")} Payment Reference`}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Subscription & Invoice History */}
       <div className="grid gap-6 lg:grid-cols-2">

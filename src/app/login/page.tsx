@@ -10,7 +10,7 @@ export const instant = false;
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; reset?: string }>;
 }) {
   const user = await getCurrentUserContext();
   if (user) {
@@ -43,7 +43,10 @@ export default async function LoginPage({
           </p>
         </CardHeader>
         <CardContent>
-          <LoginForm nextPath={params.next ?? null} />
+          <LoginForm
+            nextPath={params.next ?? null}
+            resetSuccess={params.reset === "1"}
+          />
         </CardContent>
       </Card>
     </main>

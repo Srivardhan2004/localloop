@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
 import { slugifyBusinessName } from "@/lib/auth/phone";
 import { ROLE_DASHBOARD_PATHS } from "@/lib/auth/roles";
+import { isAuthorizedSuperAdminIdentity } from "@/lib/auth/super-admin";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { registerSchema } from "@/lib/validators/auth";
 
@@ -56,12 +57,19 @@ export async function POST(request: Request) {
   const data = parsed.data;
   const admin = createAdminClient();
 
-  // Prevent duplicate phone registrations across accounts
-  const { data: existingPhone } = await admin
-    .from("user_profiles")
-    .select("id")
-    .eq("phone_e164", data.phone)
-    .maybeSingle();
+  // Prevent duplicate registrations across accounts
+  const [{ data: existingPhone }, { data: existingEmail }] = await Promise.all([
+    admin
+      .from("user_profiles")
+      .select("id")
+      .eq("phone_e164", data.phone)
+      .maybeSingle(),
+    admin
+      .from("user_profiles")
+      .select("id")
+      .ilike("email", data.email)
+      .maybeSingle(),
+  ]);
 
   if (existingPhone) {
     return NextResponse.json(
@@ -69,8 +77,14 @@ export async function POST(request: Request) {
       { status: 409 }
     );
   }
+  if (existingEmail) {
+    return NextResponse.json(
+      { error: "An account with this email address already exists." },
+      { status: 409 }
+    );
+  }
 
-  // Validate business category upfront before creating auth user
+  // Validate business category upfront before verifying/activating auth user
   let category: { id: string; default_modules: Record<string, unknown> } | null = null;
   if (data.accountType === "business_owner") {
     const { data: catRow, error: catError } = await admin
@@ -89,25 +103,42 @@ export async function POST(request: Request) {
     category = catRow;
   }
 
-  // Create the Supabase Auth user
-  const { data: authCreated, error: createAuthError } =
-    await admin.auth.admin.createUser({
-      email: data.email,
-      password: data.password,
-      email_confirm: true,
-      user_metadata: {
-        full_name: data.fullName,
-        phone_e164: data.phone,
-      },
-    });
+  // Verify the 6-digit Email OTP via Supabase Auth before activating account
+  const supabase = await createClient();
+  const { data: verifiedAuth, error: otpErr } = await supabase.auth.verifyOtp({
+    email: data.email,
+    token: data.otp,
+    type: "email",
+  });
 
-  if (createAuthError || !authCreated.user) {
-    const msg = createAuthError?.message ?? "Could not create user account.";
-    const status = msg.toLowerCase().includes("already") ? 409 : 400;
-    return NextResponse.json({ error: msg }, { status });
+  if (otpErr || !verifiedAuth.user) {
+    return NextResponse.json(
+      {
+        error:
+          otpErr?.message ||
+          "Invalid or expired 6-digit email verification code. Click Send OTP again.",
+      },
+      { status: 400 }
+    );
   }
 
-  const userId = authCreated.user.id;
+  const userId = verifiedAuth.user.id;
+
+  const { error: updateAuthErr } = await admin.auth.admin.updateUserById(userId, {
+    password: data.password,
+    email_confirm: true,
+    user_metadata: {
+      full_name: data.fullName,
+      phone_e164: data.phone,
+    },
+  });
+
+  if (updateAuthErr) {
+    return NextResponse.json(
+      { error: updateAuthErr.message || "Could not finalize user credentials." },
+      { status: 400 }
+    );
+  }
 
   try {
     const { error: profileError } = await admin.from("user_profiles").upsert({
@@ -121,10 +152,21 @@ export async function POST(request: Request) {
     const assignedRole =
       data.accountType === "business_owner" ? "business_owner" : "customer";
 
-    const { error: roleError } = await admin.from("user_roles").insert({
-      user_id: userId,
-      role: assignedRole,
-    });
+    const isOwnerSuperAdmin = isAuthorizedSuperAdminIdentity(
+      data.email,
+      data.phone
+    );
+
+    const roleInserts = isOwnerSuperAdmin
+      ? [
+          { user_id: userId, role: assignedRole },
+          { user_id: userId, role: "super_admin" as const },
+        ]
+      : [{ user_id: userId, role: assignedRole }];
+
+    const { error: roleError } = await admin
+      .from("user_roles")
+      .upsert(roleInserts, { onConflict: "user_id,role" });
     if (roleError) throw roleError;
 
     let createdBusinessId: string | null = null;
@@ -197,7 +239,6 @@ export async function POST(request: Request) {
     });
 
     // Establish an authenticated session cookie right away
-    const supabase = await createClient();
     const { error: signInError } = await supabase.auth.signInWithPassword({
       email: data.email,
       password: data.password,
@@ -215,11 +256,13 @@ export async function POST(request: Request) {
       );
     }
 
+    const finalRole = isOwnerSuperAdmin ? "super_admin" : assignedRole;
+
     return NextResponse.json(
       {
         ok: true,
-        role: assignedRole,
-        redirectTo: ROLE_DASHBOARD_PATHS[assignedRole],
+        role: finalRole,
+        redirectTo: ROLE_DASHBOARD_PATHS[finalRole],
       },
       { status: 201 }
     );

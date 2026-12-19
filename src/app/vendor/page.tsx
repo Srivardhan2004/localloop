@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth/rbac";
 import { getCategoryBlueprint } from "@/lib/business/categories";
 import { computeCrmSummary } from "@/lib/crm/segmentation";
 import { computeGymAnalytics } from "@/lib/gym/metrics";
+import { computeMembershipCountdown } from "@/lib/billing/subscriptions";
 import {
   fetchBusinessInventorySnapshot,
   getInventoryActorContext,
@@ -51,6 +52,7 @@ export default async function VendorDashboardPage() {
     svcRecordsRes,
     gymMemRes,
     gymAttRes,
+    subsRes,
   ] = await Promise.all([
     supabase
       .from("business_branches")
@@ -94,6 +96,12 @@ export default async function VendorDashboardPage() {
       .from("attendance")
       .select("checkin_date")
       .eq("business_id", primaryBusiness.id),
+    supabase
+      .from("subscriptions")
+      .select("plan_name, status, ends_at")
+      .eq("business_id", primaryBusiness.id)
+      .order("created_at", { ascending: false })
+      .limit(10),
   ]);
 
   const blueprint = getCategoryBlueprint(primaryBusiness.category_slug);
@@ -150,6 +158,11 @@ export default async function VendorDashboardPage() {
         consumables: [],
       });
 
+  const membershipCountdown = computeMembershipCountdown({
+    subscriptions: subsRes.error ? [] : subsRes.data ?? [],
+    pilotMode: primaryBusiness.pilot_mode,
+  });
+
   return (
     <DashboardShell
       role="business_owner"
@@ -162,6 +175,7 @@ export default async function VendorDashboardPage() {
     >
       <CategoryWorkspace
         business={primaryBusiness}
+        membershipCountdown={membershipCountdown}
         branchCount={branchCount ?? primaryBusiness.branch_count}
         employeeCount={employeeCount ?? 0}
         inventoryMetrics={snapshot?.metrics ?? null}

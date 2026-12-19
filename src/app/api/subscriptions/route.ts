@@ -14,6 +14,9 @@ import {
   adminUpdatePlanSchema,
   cancelSubscriptionSchema,
   createRazorpayOrderSchema,
+  reviewUpiSubscriptionSchema,
+  saveAdminSubscriptionUpiSchema,
+  submitOwnerUpiSubscriptionSchema,
   verifyRazorpayPaymentSchema,
 } from "@/lib/validators/phase13";
 
@@ -41,7 +44,7 @@ export async function GET() {
     process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
   );
 
-  const [plansRes, subsRes, invRes, bizListRes] = await Promise.all([
+  const [plansRes, subsRes, invRes, bizListRes, adminUpiRes] = await Promise.all([
     admin
       .from("subscription_plans")
       .select("*")
@@ -76,6 +79,11 @@ export async function GET() {
           .select("id, name, city, pilot_mode, approval_status")
           .order("name", { ascending: true })
       : Promise.resolve({ data: null, error: null }),
+    admin
+      .from("platform_settings")
+      .select("value")
+      .eq("key", "subscription_upi_config")
+      .maybeSingle(),
   ]);
 
   if (plansRes.error) {
@@ -116,6 +124,11 @@ export async function GET() {
     businesses: bizListRes.data ?? [],
     currentBusiness: business,
     metrics,
+    adminUpiConfig: adminUpiRes.data?.value ?? {
+      upiId: "",
+      payeeName: "LocalLoop Platform",
+      qrImage: "",
+    },
     razorpayConfigured,
     razorpayKeyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ?? null,
     paidCheckoutEnabled: process.env.ALLOW_PAID_CHECKOUT === "true",
@@ -275,10 +288,260 @@ export async function POST(request: Request) {
     return NextResponse.json({ subscription: sub }, { status: 201 });
   }
 
+  // 2b. Super Admin: Save Platform Subscription UPI ID & Custom QR Image
+  if (action === "save_admin_upi") {
+    if (!isAdmin) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const parsed = saveAdminSubscriptionUpiSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid UPI config." },
+        { status: 400 }
+      );
+    }
+
+    const value = {
+      upiId: parsed.data.upiId.trim(),
+      payeeName: parsed.data.payeeName.trim(),
+      qrImage: parsed.data.qrImage.trim(),
+    };
+
+    const { error } = await admin.from("platform_settings").upsert({
+      key: "subscription_upi_config",
+      value,
+      updated_by: ctx.userId,
+      updated_at: new Date().toISOString(),
+    });
+
+    if (error) {
+      return NextResponse.json(
+        { error: error.message || "Failed to save Super Admin UPI QR." },
+        { status: 500 }
+      );
+    }
+
+    await admin.from("audit_logs").insert({
+      actor_user_id: ctx.userId,
+      action: "platform_settings.subscription_upi",
+      entity_type: "platform_settings",
+      entity_id: "subscription_upi_config",
+      metadata: { hasUpiId: Boolean(value.upiId), hasQrImage: Boolean(value.qrImage) },
+    });
+
+    return NextResponse.json({ ok: true, adminUpiConfig: value });
+  }
+
+  // 2c. Super Admin: 1-Click Approve or Reject Owner UPI Subscription UTR
+  if (action === "approve_upi_payment" || action === "reject_upi_payment") {
+    if (!isAdmin) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const parsed = reviewUpiSubscriptionSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid review request." },
+        { status: 400 }
+      );
+    }
+
+    const { data: existingSub } = await admin
+      .from("subscriptions")
+      .select("*")
+      .eq("id", parsed.data.subscriptionId)
+      .maybeSingle();
+
+    if (!existingSub) {
+      return NextResponse.json(
+        { error: "Subscription request not found." },
+        { status: 404 }
+      );
+    }
+
+    const now = new Date();
+    if (action === "approve_upi_payment") {
+      const days = existingSub.billing_cycle === "yearly" ? 365 : 30;
+      const endsAt = new Date(
+        now.getTime() + days * 24 * 60 * 60 * 1000
+      ).toISOString();
+
+      const { data: sub, error: updErr } = await admin
+        .from("subscriptions")
+        .update({
+          status: "active",
+          starts_at: now.toISOString(),
+          ends_at: endsAt,
+        })
+        .eq("id", existingSub.id)
+        .select("*")
+        .single();
+
+      if (updErr || !sub) {
+        return NextResponse.json(
+          { error: updErr?.message ?? "Failed to activate subscription." },
+          { status: 500 }
+        );
+      }
+
+      await Promise.all([
+        admin
+          .from("subscription_invoices")
+          .update({ status: "paid", paid_at: now.toISOString() })
+          .eq("subscription_id", existingSub.id),
+        admin
+          .from("businesses")
+          .update({
+            pilot_mode: false,
+            approval_status: "approved",
+            is_active: true,
+          })
+          .eq("id", existingSub.business_id),
+        admin.from("audit_logs").insert({
+          actor_user_id: ctx.userId,
+          business_id: existingSub.business_id,
+          action: "subscription.upi_approved",
+          entity_type: "subscription",
+          entity_id: existingSub.id,
+          metadata: {
+            plan_code: existingSub.plan_code,
+            billing_cycle: existingSub.billing_cycle,
+            utr: existingSub.razorpay_payment_id ?? null,
+            ends_at: endsAt,
+          },
+        }),
+      ]);
+
+      return NextResponse.json({ ok: true, subscription: sub });
+    } else {
+      const { data: sub } = await admin
+        .from("subscriptions")
+        .update({
+          status: "cancelled",
+          cancelled_at: now.toISOString(),
+        })
+        .eq("id", existingSub.id)
+        .select("*")
+        .single();
+
+      await Promise.all([
+        admin
+          .from("subscription_invoices")
+          .update({
+            status: "failed",
+            failure_reason:
+              parsed.data.reason || "UPI UTR verification rejected by Super Admin.",
+          })
+          .eq("subscription_id", existingSub.id),
+        admin.from("audit_logs").insert({
+          actor_user_id: ctx.userId,
+          business_id: existingSub.business_id,
+          action: "subscription.upi_rejected",
+          entity_type: "subscription",
+          entity_id: existingSub.id,
+          metadata: { reason: parsed.data.reason || null },
+        }),
+      ]);
+
+      return NextResponse.json({ ok: true, subscription: sub });
+    }
+  }
+
   // Remaining actions require business owner
   const business = ctx.ownedBusinesses[0];
   if (!business) {
     return NextResponse.json({ error: "Business not found." }, { status: 404 });
+  }
+
+  // 2d. Business Owner: Submit UPI QR Payment UTR for 1-click Super Admin approval
+  if (action === "submit_upi_payment") {
+    const parsed = submitOwnerUpiSubscriptionSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid payment submission." },
+        { status: 400 }
+      );
+    }
+
+    const d = parsed.data;
+    const { data: plan } = await admin
+      .from("subscription_plans")
+      .select("*")
+      .eq("code", d.planCode)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (!plan) {
+      return NextResponse.json({ error: "Plan not found." }, { status: 404 });
+    }
+
+    const amountInr = computeSubscriptionAmountInr(
+      Number(plan.monthly_price_inr),
+      d.billingCycle
+    );
+    const now = new Date();
+    const invNo = `LL-UPI-${Date.now().toString(36).toUpperCase()}-${crypto
+      .randomBytes(2)
+      .toString("hex")
+      .toUpperCase()}`;
+
+    const { data: sub, error: subErr } = await admin
+      .from("subscriptions")
+      .insert({
+        business_id: business.id,
+        plan_id: plan.id,
+        plan_code: plan.code,
+        plan_name: plan.name,
+        amount_inr: amountInr,
+        status: "pending",
+        billing_cycle: d.billingCycle,
+        starts_at: now.toISOString(),
+        razorpay_payment_id: d.utrReference,
+      })
+      .select("*")
+      .single();
+
+    if (subErr || !sub) {
+      return NextResponse.json(
+        { error: subErr?.message ?? "Failed to record UPI payment reference." },
+        { status: 500 }
+      );
+    }
+
+    await Promise.all([
+      admin.from("subscription_invoices").insert({
+        subscription_id: sub.id,
+        business_id: business.id,
+        invoice_number: invNo,
+        amount_inr: amountInr,
+        status: "pending",
+        payment_method: "upi_manual",
+        razorpay_payment_id: d.utrReference,
+        issued_at: now.toISOString(),
+      }),
+      admin.from("audit_logs").insert({
+        actor_user_id: ctx.userId,
+        business_id: business.id,
+        action: "subscription.upi_submitted",
+        entity_type: "subscription",
+        entity_id: sub.id,
+        metadata: {
+          plan_code: plan.code,
+          billing_cycle: d.billingCycle,
+          amount_inr: amountInr,
+          utr: d.utrReference,
+        },
+      }),
+    ]);
+
+    return NextResponse.json(
+      {
+        ok: true,
+        subscription: sub,
+        message:
+          "Payment reference submitted! Your dashboard will be visible within 24 hours after paying the subscription and Super Admin approval.",
+      },
+      { status: 201 }
+    );
   }
 
   // 3. Business Owner: Create Razorpay Order (only when paid checkout is enabled & keys set)

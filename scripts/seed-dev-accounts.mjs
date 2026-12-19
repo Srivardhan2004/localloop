@@ -17,14 +17,6 @@ const admin = createClient(url, serviceKey, {
 
 const ACCOUNTS = [
   {
-    key: "super_admin",
-    role: "super_admin",
-    fullName: "LocalLoop Super Admin",
-    email: "admin@localloop.in",
-    phone: "+919000000001",
-    password: "Admin@12345",
-  },
-  {
     key: "business_owner",
     role: "business_owner",
     fullName: "Ramesh Kumar (Owner)",

@@ -8,6 +8,7 @@ import {
   getDashboardPathForRoles,
   hasRequiredRole,
 } from "./roles";
+import { isAuthorizedSuperAdminIdentity } from "./super-admin";
 
 export interface BusinessSettingsSummary {
   currency: string;
@@ -120,7 +121,21 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
     ownedRows = fallback.data?.map((row) => ({ ...row, rejection_reason: null })) ?? null;
   }
 
-  const roles = (roleRows ?? []).map((row) => row.role as AppRole);
+  const resolvedEmail = profile?.email ?? user.email ?? null;
+  const resolvedPhone =
+    profile?.phone_e164 ??
+    (typeof user.user_metadata?.phone_e164 === "string"
+      ? user.user_metadata.phone_e164
+      : null);
+
+  const canHoldSuperAdmin = isAuthorizedSuperAdminIdentity(
+    resolvedEmail,
+    resolvedPhone
+  );
+
+  const roles = (roleRows ?? [])
+    .map((row) => row.role as AppRole)
+    .filter((r) => (r === "super_admin" ? canHoldSuperAdmin : true));
 
   const ownedBusinesses: UserBusinessSummary[] = (ownedRows ?? []).map((b) => {
     const category = Array.isArray(b.business_categories)
@@ -203,13 +218,13 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
 
   return {
     userId: user.id,
-    email: profile?.email ?? user.email ?? null,
+    email: resolvedEmail,
     fullName:
       profile?.full_name ??
       (user.user_metadata?.full_name as string | undefined) ??
       user.email?.split("@")[0] ??
       "User",
-    phoneE164: profile?.phone_e164 ?? null,
+    phoneE164: resolvedPhone,
     roles,
     ownedBusinesses,
     employeeAssignments,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { describe, it } from "node:test";
 import {
+  computeMembershipCountdown,
   computePlatformSubscriptionMetrics,
   computeSubscriptionAmountInr,
   verifyRazorpayPaymentSignature,
@@ -11,6 +12,9 @@ import {
   adminAssignSubscriptionSchema,
   adminUpdatePlanSchema,
   createRazorpayOrderSchema,
+  reviewUpiSubscriptionSchema,
+  saveAdminSubscriptionUpiSchema,
+  submitOwnerUpiSubscriptionSchema,
   verifyRazorpayPaymentSchema,
 } from "../src/lib/validators/phase13.ts";
 
@@ -140,5 +144,56 @@ describe("Phase 13: Subscription Zod schemas", () => {
       }).success,
       true
     );
+
+    assert.equal(
+      saveAdminSubscriptionUpiSchema.safeParse({
+        action: "save_admin_upi",
+        upiId: "srivardhan@okaxis",
+        payeeName: "LocalLoop Platform",
+        qrImage: "",
+      }).success,
+      true
+    );
+
+    assert.equal(
+      submitOwnerUpiSubscriptionSchema.safeParse({
+        action: "submit_upi_payment",
+        planCode: "growth",
+        billingCycle: "yearly",
+        utrReference: "435198204112",
+      }).success,
+      true
+    );
+
+    assert.equal(
+      reviewUpiSubscriptionSchema.safeParse({
+        action: "approve_upi_payment",
+        subscriptionId: "11111111-1111-4111-8111-111111111111",
+      }).success,
+      true
+    );
+
+    const activeCountdown = computeMembershipCountdown({
+      subscriptions: [
+        {
+          plan_name: "Growth",
+          status: "active",
+          ends_at: "2027-02-17T00:00:00.000Z",
+        },
+      ],
+      pilotMode: false,
+      now: new Date("2026-12-19T00:00:00.000Z"),
+    });
+    assert.equal(activeCountdown.state, "active");
+    assert.equal(activeCountdown.monthsRemaining, 2);
+    assert.equal(activeCountdown.daysRemaining, 0);
+
+    const pendingCountdown = computeMembershipCountdown({
+      subscriptions: [
+        { plan_name: "Starter", status: "pending", ends_at: null },
+      ],
+      pilotMode: true,
+    });
+    assert.equal(pendingCountdown.state, "pending_verification");
   });
 });

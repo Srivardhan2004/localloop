@@ -7,7 +7,14 @@ import {
   getRequiredRoleForPath,
   hasRequiredRole,
 } from "../src/lib/auth/roles.ts";
-import { loginSchema, registerSchema } from "../src/lib/validators/auth.ts";
+import { isAuthorizedSuperAdminIdentity } from "../src/lib/auth/super-admin.ts";
+import {
+  forgotPasswordResetSchema,
+  forgotPasswordSendSchema,
+  loginSchema,
+  registerSchema,
+  sendSignupOtpSchema,
+} from "../src/lib/validators/auth.ts";
 
 describe("Phase 1: Phone normalization & business slug helpers", () => {
   it("normalizes valid Indian mobile numbers to +91 E.164 format", () => {
@@ -72,6 +79,7 @@ describe("Phase 1: Registration & login input validation", () => {
       fullName: "Anitha Reddy",
       phone: "98765 43210",
       email: "Anitha@Example.com",
+      otp: "123456",
       password: "Password123!",
       marketingOptIn: true,
     });
@@ -90,6 +98,7 @@ describe("Phase 1: Registration & login input validation", () => {
       fullName: "Ramesh Rao",
       phone: "+919123456789",
       email: "ramesh@kirana.in",
+      otp: "654321",
       password: "StrongPass123",
       businessName: "Ramesh Kirana Store",
       categorySlug: "grocery",
@@ -120,6 +129,50 @@ describe("Phase 1: Registration & login input validation", () => {
     );
     assert.equal(
       loginSchema.safeParse({ identifier: "a", password: "short" }).success,
+      false
+    );
+  });
+
+  it("enforces OTP signup, forgot-password reset & exclusive super_admin identity", () => {
+    assert.equal(
+      sendSignupOtpSchema.safeParse({
+        email: "Owner@Example.com",
+        phone: "9876543210",
+      }).success,
+      true
+    );
+    assert.equal(
+      forgotPasswordSendSchema.safeParse({
+        action: "send",
+        identifier: "8919655002",
+      }).success,
+      true
+    );
+    assert.equal(
+      forgotPasswordResetSchema.safeParse({
+        action: "reset",
+        identifier: "Srivardhandyavanpelli4@gmail.com",
+        otp: "482910",
+        newPassword: "NewStrongPassword1",
+      }).success,
+      true
+    );
+    assert.equal(
+      isAuthorizedSuperAdminIdentity(
+        "Srivardhandyavanpelli4@gmail.com",
+        "+918919655002"
+      ),
+      true
+    );
+    assert.equal(
+      isAuthorizedSuperAdminIdentity("admin@localloop.in", "+919000000001"),
+      false
+    );
+    assert.equal(
+      isAuthorizedSuperAdminIdentity(
+        "Srivardhandyavanpelli4@gmail.com",
+        "+919999999999"
+      ),
       false
     );
   });

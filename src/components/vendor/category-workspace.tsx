@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import type { UserBusinessSummary } from "@/lib/auth/rbac";
+import type { MembershipCountdown } from "@/lib/billing/subscriptions";
 import type { RetailInventoryMetrics } from "@/lib/inventory/metrics";
 import type { SalesProfitSummary } from "@/lib/sales/billing";
 import {
@@ -49,6 +50,7 @@ function CategoryIcon({ kind }: { kind: CategoryDashboardKind }) {
 
 interface CategoryWorkspaceProps {
   business: UserBusinessSummary;
+  membershipCountdown?: MembershipCountdown;
   branchCount: number;
   employeeCount: number;
   inventoryMetrics?: RetailInventoryMetrics | null;
@@ -72,6 +74,7 @@ function formatInr(amount: number): string {
 
 export function CategoryWorkspace({
   business,
+  membershipCountdown,
   branchCount,
   employeeCount,
   inventoryMetrics,
@@ -88,6 +91,37 @@ export function CategoryWorkspace({
 
   return (
     <div className="space-y-6">
+      {/* Membership Countdown & 24-Hr Activation Banner */}
+      {membershipCountdown && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 text-sm ${
+            membershipCountdown.state === "active"
+              ? "border-indigo-200 bg-indigo-50/70 text-indigo-950 dark:border-indigo-900 dark:bg-indigo-950/30 dark:text-indigo-100"
+              : membershipCountdown.state === "pending_verification"
+                ? "border-amber-200 bg-amber-50/80 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+                : "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-200"
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+            <div>
+              <p className="font-semibold">
+                Membership ({membershipCountdown.planName}):{" "}
+                {membershipCountdown.label}
+              </p>
+              <p className="text-xs opacity-90">{membershipCountdown.detail}</p>
+            </div>
+          </div>
+          <Link href="/vendor/billing">
+            <Button size="sm" variant="outline">
+              {membershipCountdown.state === "active"
+                ? "Manage Plan"
+                : "Pay / View Billing"}
+            </Button>
+          </Link>
+        </div>
+      )}
+
       {/* Approval & Pilot Status Banner */}
       {business.approval_status === "pending" && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">

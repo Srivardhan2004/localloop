@@ -31,6 +31,9 @@ export function RegisterForm({
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpStatus, setOtpStatus] = useState<string | null>(null);
   const [password, setPassword] = useState("");
 
   // Business owner fields
@@ -81,6 +84,39 @@ export function RegisterForm({
     };
   }, [categorySlug]);
 
+  async function handleSendOtp() {
+    setError(null);
+    setOtpStatus(null);
+    if (!email.trim()) {
+      setError("Enter your email address before requesting a verification code.");
+      return;
+    }
+    setOtpSending(true);
+    try {
+      const res = await fetch("/api/auth/otp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          phone: phone.trim() ? phone : undefined,
+          channel: "email",
+        }),
+      });
+      const data = (await res.json()) as { error?: string; message?: string };
+      if (!res.ok) {
+        setError(data.error ?? "Failed to send verification OTP.");
+        return;
+      }
+      setOtpStatus(
+        data.message ?? "6-digit verification code sent to your email."
+      );
+    } catch {
+      setError("Network error while sending OTP.");
+    } finally {
+      setOtpSending(false);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -94,6 +130,7 @@ export function RegisterForm({
               fullName,
               phone,
               email,
+              otp,
               password,
               marketingOptIn,
             }
@@ -102,6 +139,7 @@ export function RegisterForm({
               fullName,
               phone,
               email,
+              otp,
               password,
               businessName,
               categorySlug,
@@ -221,28 +259,63 @@ export function RegisterForm({
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
             Email address
           </label>
-          <Input
-            type="email"
-            placeholder="name@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
+          <div className="flex gap-2">
+            <Input
+              type="email"
+              placeholder="name@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={otpSending}
+              onClick={handleSendOtp}
+              className="shrink-0"
+            >
+              {otpSending ? "Sending..." : "Send OTP"}
+            </Button>
+          </div>
+          {otpStatus && (
+            <p className="text-xs text-emerald-700 dark:text-emerald-300">
+              {otpStatus}
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-            Password
+            Email Verification Code (6-digit OTP)
           </label>
           <Input
-            type="password"
-            placeholder="Minimum 8 characters"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            minLength={8}
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            placeholder="Enter 6-digit code from email"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
             required
           />
+          <p className="text-[11px] text-slate-500">
+            Verified via Supabase Email OTP. (SMS OTP also activates once Twilio/MSG91 is connected in Supabase.)
+          </p>
         </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+          Password
+        </label>
+        <Input
+          type="password"
+          placeholder="Minimum 8 characters"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          minLength={8}
+          required
+        />
       </div>
 
       {accountType === "business_owner" ? (
