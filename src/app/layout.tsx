@@ -9,14 +9,14 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "LocalLoop",
-    statusBarStyle: "default",
+    statusBarStyle: "black-translucent",
   },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <html lang="en" className="dark h-full antialiased">
+      <body className="min-h-full flex flex-col bg-[#0d0318] font-sans text-[#f8f4ff] selection:bg-pink-600 selection:text-white">
         {children}
       </body>
     </html>

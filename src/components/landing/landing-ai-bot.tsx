@@ -122,15 +122,15 @@ export function LandingAiBot() {
   return (
     <div className="fixed right-5 bottom-5 z-50">
       {open && (
-        <div className="mb-3 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-2xl dark:border-indigo-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-3 text-white">
+        <div className="mb-3 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-pink-500/35 bg-[#160629] shadow-2xl shadow-pink-950/50">
+          <div className="flex items-center justify-between bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447] px-4 py-3 text-white">
             <div className="flex items-center gap-2">
               <Bot className="h-5 w-5" />
               <div>
                 <p className="text-sm font-bold leading-tight">
                   LocalLoop Help AI
                 </p>
-                <p className="text-[11px] text-indigo-100">
+                <p className="text-[11px] text-pink-100">
                   Sign in · Sign up · Vendor guide
                 </p>
               </div>
@@ -151,8 +151,8 @@ export function LandingAiBot() {
                 key={m.id}
                 className={`rounded-xl p-2.5 leading-relaxed ${
                   m.sender === "user"
-                    ? "ml-8 bg-indigo-600 text-white"
-                    : "mr-4 border border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+                    ? "ml-8 bg-gradient-to-r from-[#8e11ba] to-[#e11d74] text-white"
+                    : "mr-4 border border-pink-500/20 bg-[#1f0a38] text-[#ede4fa]"
                 }`}
               >
                 <p>{m.text}</p>
@@ -161,7 +161,7 @@ export function LandingAiBot() {
                     {m.actionHref.startsWith("mailto:") ? (
                       <a
                         href={m.actionHref}
-                        className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                        className="inline-flex items-center gap-1 rounded-md bg-gradient-to-r from-[#e11d74] to-[#ff5447] px-2.5 py-1 text-[11px] font-semibold text-white hover:brightness-110"
                       >
                         <Mail className="h-3 w-3" />
                         {m.actionLabel}
@@ -169,7 +169,7 @@ export function LandingAiBot() {
                     ) : (
                       <Link
                         href={m.actionHref}
-                        className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                        className="inline-flex items-center gap-1 rounded-md bg-gradient-to-r from-[#8e11ba] to-[#e11d74] px-2.5 py-1 text-[11px] font-semibold text-white hover:brightness-110"
                       >
                         {m.actionLabel}
                       </Link>
@@ -180,13 +180,13 @@ export function LandingAiBot() {
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-1.5 border-t border-slate-100 bg-slate-50/70 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="flex flex-wrap gap-1.5 border-t border-pink-500/20 bg-[#120420] px-3 py-2">
             {QUICK_TOPICS.map((topic) => (
               <button
                 key={topic}
                 type="button"
                 onClick={() => askQuestion(topic)}
-                className="rounded-full border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:bg-slate-900 dark:text-indigo-300 cursor-pointer"
+                className="rounded-full border border-pink-500/35 bg-[#200a38] px-2 py-0.5 text-[11px] font-medium text-pink-200 hover:bg-pink-500/20 cursor-pointer"
               >
                 {topic}
               </button>
@@ -216,7 +216,7 @@ export function LandingAiBot() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-xl transition-transform hover:scale-105 cursor-pointer"
+        className="flex items-center gap-2 rounded-full bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447] px-4 py-3 text-sm font-semibold text-white shadow-xl shadow-pink-600/35 transition-transform hover:scale-105 cursor-pointer"
       >
         <Sparkles className="h-4 w-4" />
         <span>{open ? "Hide Help AI" : "AI Sign-In & Setup Help"}</span>

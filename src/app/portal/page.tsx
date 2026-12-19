@@ -28,7 +28,7 @@ export default async function PortalHubPage() {
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col justify-center px-4 py-12">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6 dark:border-slate-800">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#8e11ba] via-[#e11d74] to-[#ff5447] text-white shadow-md shadow-pink-600/30">
             <Store className="h-6 w-6" />
           </div>
           <div>
@@ -65,13 +65,13 @@ export default async function PortalHubPage() {
         }`}
       >
         {isSuperAdmin && (
-          <Card className="border-indigo-300 bg-indigo-50/40 dark:border-indigo-800 dark:bg-indigo-950/20">
+          <Card className="border-pink-500/50 bg-gradient-to-b from-[#2b0c46] to-[#19082d] shadow-xl shadow-pink-950/40">
             <CardHeader>
               <div className="flex items-center justify-between">
-                <ShieldCheck className="h-7 w-7 text-indigo-600" />
+                <ShieldCheck className="h-7 w-7 text-[#ff5ca8]" />
                 <Badge variant="success">Super Admin Only</Badge>
               </div>
-              <h3 className="mt-2 text-lg font-bold">Super Admin Portal</h3>
+              <h3 className="mt-2 text-lg font-bold text-white">Super Admin Portal</h3>
             </CardHeader>
             <CardContent className="space-y-4 text-sm">
               <p className="text-slate-600 dark:text-slate-300">

@@ -6,14 +6,15 @@ type ButtonSize = "sm" | "md" | "lg";
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm disabled:bg-indigo-400",
+    "bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447] text-white shadow-md shadow-pink-600/25 hover:brightness-110 disabled:opacity-50",
   secondary:
-    "bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200",
+    "bg-gradient-to-r from-[#e11d74] to-[#ff5845] text-white shadow-md shadow-rose-600/20 hover:brightness-110",
   outline:
-    "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800",
+    "border border-pink-500/50 bg-[#170629]/80 text-pink-100 hover:bg-pink-500/15 hover:border-pink-400",
   ghost:
-    "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
-  danger: "bg-rose-600 text-white hover:bg-rose-700",
+    "text-[#dfd2f2] hover:bg-fuchsia-500/15 hover:text-white",
+  danger:
+    "bg-gradient-to-r from-rose-600 to-red-500 text-white hover:brightness-110",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -37,7 +38,7 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer",
+        "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-500 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer",
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         className

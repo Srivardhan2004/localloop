@@ -5,15 +5,15 @@ type BadgeVariant = "default" | "success" | "warning" | "danger" | "info";
 
 const BADGE_CLASSES: Record<BadgeVariant, string> = {
   default:
-    "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
+    "bg-fuchsia-950/60 text-purple-200 border-purple-500/30",
   success:
-    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800",
+    "bg-emerald-500/15 text-emerald-300 border-emerald-400/35",
   warning:
-    "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
+    "bg-amber-500/15 text-amber-300 border-amber-400/35",
   danger:
-    "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800",
+    "bg-rose-500/15 text-rose-300 border-rose-400/35",
   info:
-    "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800",
+    "bg-pink-500/15 text-pink-300 border-pink-400/35",
 };
 
 export function Badge({
