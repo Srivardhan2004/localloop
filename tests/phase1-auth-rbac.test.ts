@@ -135,6 +135,19 @@ describe("Phase 1: Registration & login input validation", () => {
 
   it("enforces OTP signup, forgot-password reset & exclusive super_admin identity", () => {
     assert.equal(
+      registerSchema.safeParse({
+        accountType: "user",
+        fullName: "Dyavanapelli Srivardhan Simha",
+        phone: "8919655002",
+        email: "Srivardhandyavanpelli4@gmail.com",
+        otpChannel: "sms",
+        otp: "123456",
+        password: "StrongPassword123",
+      }).success,
+      true
+    );
+
+    assert.equal(
       sendSignupOtpSchema.safeParse({
         email: "Owner@Example.com",
         phone: "9876543210",

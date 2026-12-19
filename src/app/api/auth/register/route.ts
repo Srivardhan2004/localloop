@@ -246,7 +246,7 @@ export async function POST(request: Request) {
 
     let createdBusinessId: string | null = null;
 
-    if (data.accountType === "customer") {
+    if (data.accountType === "user" || data.accountType === "customer") {
       const referralCode = `LL-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
       const { error: customerError } = await admin.from("customers").insert({
         id: userId,
@@ -273,7 +273,7 @@ export async function POST(request: Request) {
           address: data.address || null,
           branch_count: data.branchCount,
           approval_status: "pending",
-          pilot_mode: true,
+          pilot_mode: false,
         })
         .select("id")
         .single();

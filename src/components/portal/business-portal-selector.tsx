@@ -248,13 +248,25 @@ export function BusinessPortalSelector({
                 </Link>
               </div>
             ) : (
-              <form onSubmit={handleCreateBusiness} className="space-y-3">
+              <form onSubmit={handleCreateBusiness} className="space-y-4">
                 <p className="text-xs text-slate-600 dark:text-slate-300">
-                  Set up your business profile first, then choose Basic (1
-                  business · 3 staff), Medium (3 businesses · 10 staff), or
-                  Premium (5–10 businesses · 20–30 staff) to unlock the Business
-                  Owner dashboard.
+                  Choose your Business Owner membership plan and create your
+                  business profile to proceed to payment:
                 </p>
+                <div className="grid gap-3 md:grid-cols-3 text-xs">
+                  <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                    <p className="font-bold">Basic · ₹299/mo</p>
+                    <p className="text-slate-500">1 Business · up to 3 Staff</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                    <p className="font-bold">Medium · ₹499/mo</p>
+                    <p className="text-slate-500">3 Businesses · up to 10 Staff</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                    <p className="font-bold">Premium · ₹999/mo</p>
+                    <p className="text-slate-500">5–10 Businesses · 20–30 Staff</p>
+                  </div>
+                </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Input
                     placeholder="Business Name"

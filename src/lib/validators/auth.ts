@@ -99,7 +99,22 @@ export const businessOwnerRegisterSchema = z.object({
   branchCount: z.coerce.number().int().min(1).max(100).default(1),
 });
 
+export const unifiedUserRegisterSchema = z.object({
+  accountType: z.literal("user"),
+  fullName: z.string().trim().min(2, "Full name must be at least 2 characters."),
+  phone: normalizedPhoneSchema,
+  email: z.string().trim().email("Enter a valid email address.").toLowerCase(),
+  otpChannel: z.enum(["email", "sms"]).default("sms"),
+  otp: otpCodeSchema,
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters.")
+    .max(72, "Password must be 72 characters or fewer."),
+  marketingOptIn: z.boolean().default(false),
+});
+
 export const registerSchema = z.discriminatedUnion("accountType", [
+  unifiedUserRegisterSchema,
   customerRegisterSchema,
   businessOwnerRegisterSchema,
 ]);

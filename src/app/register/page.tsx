@@ -7,19 +7,11 @@ import { getCurrentUserContext } from "@/lib/auth/rbac";
 
 export const instant = false;
 
-export default async function RegisterPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ type?: string }>;
-}) {
+export default async function RegisterPage() {
   const user = await getCurrentUserContext();
   if (user) {
     redirect("/portal");
   }
-
-  const params = await searchParams;
-  const defaultType =
-    params.type === "customer" ? "customer" : "business_owner";
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
@@ -32,21 +24,21 @@ export default async function RegisterPage({
             LocalLoop
           </Link>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            One platform for local businesses & loyal customers
+            Local Business &amp; Loyalty Platform
           </p>
         </div>
       </div>
 
-      <Card className="w-full max-w-2xl">
+      <Card className="w-full max-w-md">
         <CardHeader>
           <h1 className="text-xl font-semibold">Create your LocalLoop account</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Choose whether you are registering a local business or joining as a
-            customer.
+            Verify with mobile SMS or email OTP, then choose Business (Owner or
+            Staff) or Customer after signing up.
           </p>
         </CardHeader>
         <CardContent>
-          <RegisterForm defaultType={defaultType} />
+          <RegisterForm />
         </CardContent>
       </Card>
     </main>
