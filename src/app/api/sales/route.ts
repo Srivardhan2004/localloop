@@ -7,12 +7,14 @@ import {
   checkMedicineSaleEligibility,
   type MedicineScheduleClass,
 } from "@/lib/medical/safeguards";
+import { sendTransactionalReceiptMessage } from "@/lib/messaging/msg91";
 import { getSalesActorContext } from "@/lib/sales/access";
 import {
   allocateFefoBatches,
   computeSaleTotals,
   computeSalesProfitSummary,
 } from "@/lib/sales/billing";
+import { buildReceiptUrl, resolvePublicOrigin } from "@/lib/sales/receipt-token";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { createSaleSchema } from "@/lib/validators/phase5";
@@ -636,9 +638,20 @@ export async function POST(request: Request) {
     }
   }
 
-  // Credit loyalty card & unlock earned rewards automatically
+  const receiptUrl = buildReceiptUrl({
+    origin: resolvePublicOrigin(request),
+    saleId: sale.id,
+  });
+
+  // Credit loyalty card, save Inbox notification & send automatic WhatsApp/SMS receipt
   let loyaltySummary: { credited: boolean; rewardsUnlocked?: number } | null =
     null;
+  let receiptDelivery: {
+    sent: boolean;
+    channel: string;
+    statusNote: string;
+  } | null = null;
+
   if (customerLinkId) {
     try {
       loyaltySummary = await creditLoyaltyForCard({
@@ -661,11 +674,28 @@ export async function POST(request: Request) {
         customer_user_id: customerUserId,
         notification_type: "system",
         title: `Receipt · ${sale.bill_number}`,
-        body: `Thank you for shopping at ${access.actor.businessName}! Total paid: ₹${totals.totalAmount.toLocaleString("en-IN")} via ${d.paymentMethod.toUpperCase()}.${totals.discountAmount > 0 ? ` You saved ₹${totals.discountAmount.toLocaleString("en-IN")}!` : ""}`,
+        body: `Thank you for shopping at ${access.actor.businessName}! Total paid: ₹${totals.totalAmount.toLocaleString("en-IN")} via ${d.paymentMethod.toUpperCase()}.${totals.discountAmount > 0 ? ` You saved ₹${totals.discountAmount.toLocaleString("en-IN")}!` : ""} View receipt: ${receiptUrl}`,
         coupon_code: appliedCoupon?.code ?? null,
       });
     } catch {
       // Non-blocking if Phase 9 SQL not yet run
+    }
+  }
+
+  if (d.customerPhone) {
+    try {
+      receiptDelivery = await sendTransactionalReceiptMessage({
+        phoneE164: d.customerPhone,
+        customerName: d.customerName || "Customer",
+        businessName: access.actor.businessName,
+        billNumber: sale.bill_number,
+        totalAmount: totals.totalAmount,
+        discountAmount: totals.discountAmount,
+        paymentMethod: d.paymentMethod,
+        receiptUrl,
+      });
+    } catch {
+      // Non-blocking fallback
     }
   }
 
@@ -683,6 +713,8 @@ export async function POST(request: Request) {
         payment_method: d.paymentMethod,
         coupon_code: appliedCoupon?.code ?? null,
         reward_redeemed: appliedReward?.title ?? null,
+        receipt_url: receiptUrl,
+        receipt_delivery: receiptDelivery?.channel ?? null,
       },
     });
   } catch {
@@ -698,6 +730,8 @@ export async function POST(request: Request) {
       saleId: sale.id,
       billNumber: sale.bill_number,
       soldAt: sale.sold_at,
+      receiptUrl,
+      receiptDelivery,
       loyalty: loyaltySummary,
       ...totals,
     },

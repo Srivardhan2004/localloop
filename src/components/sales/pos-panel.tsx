@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
+  MessageCircle,
+  Minus,
   Plus,
   Printer,
   Receipt,
@@ -47,6 +50,8 @@ export interface SaleHistoryRow {
   payment_method: string;
   payment_status: "paid" | "partial_refund" | "refunded";
   sold_at: string;
+  receipt_url?: string;
+  receipt_delivery_note?: string;
   sale_items: Array<{
     id: string;
     item_type: string;
@@ -311,18 +316,22 @@ export function PosPanel({
     setServicePrice("");
   }
 
-  function updateQty(key: string, nextQty: number) {
-    if (nextQty <= 0) {
-      setCart((prev) => prev.filter((c) => c.key !== key));
+  function updateQty(key: string, nextQty: number, removeIfZero = true) {
+    if (Number.isNaN(nextQty)) return;
+    const rounded = Math.round(nextQty * 100) / 100;
+    if (rounded <= 0) {
+      if (removeIfZero) {
+        setCart((prev) => prev.filter((c) => c.key !== key));
+      }
       return;
     }
     setCart((prev) =>
       prev.map((c) => {
         if (c.key !== key) return c;
         if (c.itemType === "product") {
-          return { ...c, quantity: Math.min(c.maxQty, nextQty) };
+          return { ...c, quantity: Math.min(c.maxQty, rounded) };
         }
-        return { ...c, quantity: nextQty };
+        return { ...c, quantity: rounded };
       })
     );
   }
@@ -438,6 +447,12 @@ export function PosPanel({
         saleId?: string;
         billNumber?: string;
         totalAmount?: number;
+        receiptUrl?: string;
+        receiptDelivery?: {
+          sent: boolean;
+          channel: string;
+          statusNote: string;
+        } | null;
       };
       if (!res.ok) {
         setError(data.error ?? "Billing failed.");
@@ -456,6 +471,8 @@ export function PosPanel({
         payment_method: paymentMethod,
         payment_status: "paid",
         sold_at: new Date().toISOString(),
+        receipt_url: data.receiptUrl,
+        receipt_delivery_note: data.receiptDelivery?.statusNote,
         sale_items: cart.map((c) => ({
           id: c.key,
           item_type: c.itemType,
@@ -499,7 +516,7 @@ export function PosPanel({
       setShowLargeQr(false);
       setIdempotencyKey(crypto.randomUUID());
       setMessage(
-        `Bill ${createdSummary.bill_number} completed for ${formatInr(createdSummary.total_amount)} (${paymentMethod.toUpperCase()}). Inventory deducted${createdSummary.customer_phone_e164 ? " & receipt sent to customer portal" : ""}.`
+        `Bill ${createdSummary.bill_number} completed for ${formatInr(createdSummary.total_amount)} (${paymentMethod.toUpperCase()}). Inventory deducted${data.receiptDelivery?.statusNote ? ` · ${data.receiptDelivery.statusNote}` : createdSummary.customer_phone_e164 ? " & receipt sent to customer portal" : ""}.`
       );
       await refreshSales();
     } catch {
@@ -655,7 +672,31 @@ export function PosPanel({
                 </p>
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {receiptSale.receipt_url && (
+                <a
+                  href={receiptSale.receipt_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-pink-500/40 bg-[#120420] px-2.5 text-xs font-semibold text-pink-200 hover:bg-pink-500/15"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Digital Receipt
+                </a>
+              )}
+              {receiptSale.customer_phone_e164 && (
+                <a
+                  href={`https://wa.me/${receiptSale.customer_phone_e164.replace(/\D/g, "")}?text=${encodeURIComponent(
+                    `Thank you for shopping at ${businessName}!\nBill: ${receiptSale.bill_number}\nTotal Paid: ${formatInr(receiptSale.total_amount)} (${receiptSale.payment_method.toUpperCase()})${receiptSale.discount_amount > 0 ? `\nYou Saved: ${formatInr(receiptSale.discount_amount)}` : ""}${receiptSale.receipt_url ? `\nView Receipt: ${receiptSale.receipt_url}` : ""}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  Send WhatsApp Receipt
+                </a>
+              )}
               <Button
                 size="sm"
                 variant="outline"
@@ -674,6 +715,11 @@ export function PosPanel({
             </div>
           </CardHeader>
           <CardContent className="space-y-3 pt-4 text-xs">
+            {receiptSale.receipt_delivery_note && (
+              <p className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-300">
+                Receipt Status: {receiptSale.receipt_delivery_note}
+              </p>
+            )}
             {(receiptSale.customer_name || receiptSale.customer_phone_e164) && (
               <p className="text-slate-600 dark:text-slate-300">
                 Customer: {receiptSale.customer_name || "Walk-in"}{" "}
@@ -890,23 +936,46 @@ export function PosPanel({
                           {formatInr(c.unitPrice)} / {c.unit}
                         </p>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => updateQty(c.key, c.quantity - 1)}
+                          aria-label={`Decrease quantity for ${c.name}`}
+                          className="h-8 w-7 px-0"
+                        >
+                          <Minus className="h-3 w-3" />
+                        </Button>
                         <Input
                           type="number"
                           min="0.01"
-                          step="1"
+                          step="any"
                           max={c.itemType === "product" ? c.maxQty : undefined}
                           value={c.quantity}
-                          onChange={(e) =>
-                            updateQty(c.key, Number(e.target.value))
-                          }
-                          className="h-8 w-16 text-center text-xs"
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === "") return;
+                            updateQty(c.key, Number(raw), false);
+                          }}
+                          className="h-8 w-14 text-center text-xs"
                         />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => updateQty(c.key, c.quantity + 1)}
+                          aria-label={`Increase quantity for ${c.name}`}
+                          className="h-8 w-7 px-0"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </Button>
                         <Button
                           type="button"
                           size="sm"
                           variant="ghost"
                           onClick={() => updateQty(c.key, 0)}
+                          aria-label={`Remove ${c.name}`}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-rose-500" />
                         </Button>

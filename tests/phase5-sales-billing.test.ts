@@ -6,6 +6,11 @@ import {
   computeSaleTotals,
 } from "../src/lib/sales/billing.ts";
 import {
+  buildReceiptUrl,
+  signReceiptToken,
+  verifyReceiptToken,
+} from "../src/lib/sales/receipt-token.ts";
+import {
   buildUpiPaymentUri,
   isValidQrImageDataUrl,
   isValidUpiId,
@@ -219,5 +224,23 @@ describe("Phase 5: POS & refund Zod validation", () => {
       false
     );
     assert.equal(isValidQrImageDataUrl("https://evil.example/qr.png"), false);
+  });
+
+  it("signs and verifies digital receipt URL tokens safely", () => {
+    const saleId = "11111111-1111-4111-8111-111111111111";
+    const token = signReceiptToken(saleId);
+    assert.equal(token.length, 24);
+    assert.equal(verifyReceiptToken(saleId, token), true);
+    assert.equal(verifyReceiptToken(saleId, "tampered0000000000000000"), false);
+    assert.equal(verifyReceiptToken("22222222-2222-4222-8222-222222222222", token), false);
+
+    const url = buildReceiptUrl({
+      origin: "https://localloop-two-red.vercel.app/",
+      saleId,
+    });
+    assert.equal(
+      url,
+      `https://localloop-two-red.vercel.app/receipt/${saleId}?t=${token}`
+    );
   });
 });

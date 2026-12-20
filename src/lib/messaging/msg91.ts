@@ -478,3 +478,168 @@ export async function dispatchMsg91EmailCampaign(params: {
     statusNote: "Dispatched via MSG91 Email API v5 + Customer Inbox",
   };
 }
+
+export interface TransactionalReceiptResult {
+  sent: boolean;
+  channel: "whatsapp" | "sms" | "whatsapp+sms" | "inbox_only";
+  statusNote: string;
+}
+
+/**
+ * Automatically sends a transactional digital receipt link to the customer's
+ * mobile number via MSG91 WhatsApp API v5 and/or MSG91 SMS Flow v5 after checkout.
+ */
+export async function sendTransactionalReceiptMessage(params: {
+  phoneE164: string;
+  customerName: string;
+  businessName: string;
+  billNumber: string;
+  totalAmount: number;
+  discountAmount: number;
+  paymentMethod: string;
+  receiptUrl: string;
+}): Promise<TransactionalReceiptResult> {
+  const authkey = process.env.MSG91_AUTH_KEY?.trim();
+  const mobile = toMsg91Mobile(params.phoneE164);
+  const amountLabel = `₹${params.totalAmount.toLocaleString("en-IN")}`;
+  const savingsSuffix =
+    params.discountAmount > 0
+      ? ` (Saved ₹${params.discountAmount.toLocaleString("en-IN")})`
+      : "";
+  const summaryText = `Bill ${params.billNumber} at ${params.businessName}: Paid ${amountLabel} via ${params.paymentMethod.toUpperCase()}${savingsSuffix}. Receipt: ${params.receiptUrl}`;
+
+  if (!authkey) {
+    return {
+      sent: false,
+      channel: "inbox_only",
+      statusNote:
+        "Delivered to Customer Inbox (set MSG91_AUTH_KEY + WhatsApp/SMS template env vars for automatic phone delivery)",
+    };
+  }
+
+  let whatsappSent = false;
+  let smsSent = false;
+  const notes: string[] = [];
+
+  // 1. Automatic WhatsApp Receipt Dispatch (if WhatsApp integrated number + template configured)
+  const integratedNumber = process.env.MSG91_WHATSAPP_NUMBER?.trim();
+  const waTemplateName =
+    process.env.MSG91_WHATSAPP_RECEIPT_TEMPLATE_NAME?.trim() ||
+    process.env.MSG91_WHATSAPP_TEMPLATE_NAME?.trim();
+
+  if (integratedNumber && waTemplateName) {
+    try {
+      const waRes = await fetch(
+        "https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/",
+        {
+          method: "POST",
+          headers: {
+            authkey,
+            accept: "application/json",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            integrated_number: integratedNumber,
+            content_type: "template",
+            payload: {
+              messaging_product: "whatsapp",
+              type: "template",
+              template: {
+                name: waTemplateName,
+                language: {
+                  code: process.env.MSG91_WHATSAPP_LANG?.trim() || "en",
+                  policy: "deterministic",
+                },
+                ...(process.env.MSG91_WHATSAPP_NAMESPACE?.trim()
+                  ? { namespace: process.env.MSG91_WHATSAPP_NAMESPACE.trim() }
+                  : {}),
+                to_and_components: [
+                  {
+                    to: [mobile],
+                    components: {
+                      body_1: { type: "text", value: params.customerName || "Customer" },
+                      body_2: { type: "text", value: summaryText },
+                    },
+                  },
+                ],
+              },
+            },
+          }),
+        }
+      );
+      const waPayload = await parseMsg91Json(waRes);
+      if (waRes.ok && waPayload.type !== "error") {
+        whatsappSent = true;
+        notes.push("WhatsApp receipt sent");
+      } else {
+        notes.push(`WhatsApp: ${waPayload.message || waRes.status}`);
+      }
+    } catch {
+      notes.push("WhatsApp gateway unreachable");
+    }
+  }
+
+  // 2. Automatic SMS Receipt Dispatch (if SMS template + sender ID configured)
+  const smsTemplateId =
+    process.env.MSG91_SMS_RECEIPT_TEMPLATE_ID?.trim() ||
+    process.env.MSG91_SMS_TEMPLATE_ID?.trim();
+  const smsSender = process.env.MSG91_SMS_SENDER_ID?.trim();
+
+  if (smsTemplateId && smsSender) {
+    try {
+      const smsRes = await fetch("https://control.msg91.com/api/v5/flow/", {
+        method: "POST",
+        headers: {
+          authkey,
+          accept: "application/json",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          template_id: smsTemplateId,
+          sender: smsSender,
+          short_url: "1",
+          recipients: [
+            {
+              mobiles: mobile,
+              customer_name: params.customerName || "Customer",
+              business_name: params.businessName,
+              bill_number: params.billNumber,
+              amount: amountLabel,
+              receipt_url: params.receiptUrl,
+              message: summaryText,
+              var1: params.customerName || "Customer",
+              var2: summaryText,
+            },
+          ],
+        }),
+      });
+      const smsPayload = await parseMsg91Json(smsRes);
+      if (smsRes.ok && smsPayload.type !== "error") {
+        smsSent = true;
+        notes.push("SMS receipt sent");
+      } else {
+        notes.push(`SMS: ${smsPayload.message || smsRes.status}`);
+      }
+    } catch {
+      notes.push("SMS gateway unreachable");
+    }
+  }
+
+  const channel: TransactionalReceiptResult["channel"] =
+    whatsappSent && smsSent
+      ? "whatsapp+sms"
+      : whatsappSent
+        ? "whatsapp"
+        : smsSent
+          ? "sms"
+          : "inbox_only";
+
+  return {
+    sent: whatsappSent || smsSent,
+    channel,
+    statusNote:
+      notes.length > 0
+        ? `Customer Inbox + ${notes.join(" · ")}`
+        : "Delivered to Customer Inbox (add MSG91 WhatsApp/SMS template env vars for automatic phone delivery)",
+  };
+}
