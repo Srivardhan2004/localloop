@@ -227,7 +227,9 @@ describe("Phase 1: Registration & login input validation", () => {
     const waGw = getWhatsAppOtpGatewayConfig();
     assert.equal(typeof waGw.isConfigured, "boolean");
     assert.ok(
-      ["webhook", "meta_cloud", "msg91", "unconfigured"].includes(waGw.provider)
+      ["webhook", "meta_cloud", "msg91", "bridge_queue", "unconfigured"].includes(
+        waGw.provider
+      )
     );
   });
 });

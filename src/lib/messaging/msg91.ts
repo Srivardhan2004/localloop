@@ -542,6 +542,7 @@ export async function sendTransactionalReceiptMessage(params: {
           })
         : Promise.resolve({ ok: false, note: "" }),
       process.env.WHATSAPP_GATEWAY_URL?.trim() ||
+      process.env.WHATSAPP_BRIDGE_SECRET?.trim() ||
       (process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() &&
         process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim())
         ? sendWhatsAppGatewayTextMessage({
@@ -698,6 +699,7 @@ export async function sendTransactionalReceiptMessage(params: {
   if (
     !whatsappSent &&
     (process.env.WHATSAPP_GATEWAY_URL?.trim() ||
+      process.env.WHATSAPP_BRIDGE_SECRET?.trim() ||
       (process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() &&
         process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim()))
   ) {

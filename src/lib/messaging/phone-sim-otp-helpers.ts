@@ -11,7 +11,7 @@ export interface PhoneSimGatewayConfig {
 
 export interface WhatsAppOtpGatewayConfig {
   isConfigured: boolean;
-  provider: "webhook" | "meta_cloud" | "msg91" | "unconfigured";
+  provider: "webhook" | "meta_cloud" | "msg91" | "bridge_queue" | "unconfigured";
   label: string;
 }
 
@@ -81,6 +81,14 @@ export function getWhatsAppOtpGatewayConfig(): WhatsAppOtpGatewayConfig {
       isConfigured: true,
       provider: "msg91",
       label: "MSG91 WhatsApp API",
+    };
+  }
+
+  if (process.env.WHATSAPP_BRIDGE_SECRET?.trim()) {
+    return {
+      isConfigured: true,
+      provider: "bridge_queue",
+      label: "LocalLoop WhatsApp Agent Bridge",
     };
   }
 

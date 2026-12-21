@@ -93,7 +93,9 @@ export function AdminSimOtpPanel({
               Connect automatic WhatsApp OTP delivery (optional alongside SMS):
             </p>
             <p className="mt-1 text-[11px] text-[#b198d4]">
-              Add either <strong>Meta WhatsApp Cloud API</strong> (
+              Add <code>WHATSAPP_BRIDGE_SECRET</code> (for the free{" "}
+              <strong>LocalLoop Background WhatsApp &amp; SMS Agent</strong>),{" "}
+              <strong>Meta WhatsApp Cloud API</strong> (
               <code>WHATSAPP_CLOUD_ACCESS_TOKEN</code> +{" "}
               <code>WHATSAPP_CLOUD_PHONE_NUMBER_ID</code>),{" "}
               <strong>MSG91 WhatsApp</strong> (

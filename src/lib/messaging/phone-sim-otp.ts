@@ -41,7 +41,129 @@ export interface AutomatedOtpDispatchLog {
   createdAt: string;
 }
 
+export interface WhatsAppBridgeQueueItem {
+  id: string;
+  phoneE164: string;
+  messageText: string;
+  kind: "otp" | "receipt" | "campaign";
+  createdAt: string;
+  expiresAt: string;
+}
+
 const DISPATCH_LOG_KEY = "auto_otp_dispatch_log";
+const WHATSAPP_BRIDGE_QUEUE_KEY = "whatsapp_bridge_queue";
+const WHATSAPP_BRIDGE_HEARTBEAT_KEY = "whatsapp_bridge_heartbeat";
+
+async function enqueueWhatsAppBridgeMessage(params: {
+  phoneE164: string;
+  messageText: string;
+  kind: "otp" | "receipt" | "campaign";
+}): Promise<{ ok: boolean; note: string }> {
+  try {
+    const admin = createAdminClient();
+    const { data: row } = await admin
+      .from("platform_settings")
+      .select("value")
+      .eq("key", WHATSAPP_BRIDGE_QUEUE_KEY)
+      .maybeSingle();
+
+    const nowMs = Date.now();
+    const existing = Array.isArray(row?.value)
+      ? (row.value as WhatsAppBridgeQueueItem[]).filter(
+          (item) => new Date(item.expiresAt).getTime() > nowMs
+        )
+      : [];
+
+    const ttlMs = params.kind === "otp" ? 10 * 60 * 1000 : 60 * 60 * 1000;
+    const nextItem: WhatsAppBridgeQueueItem = {
+      id: crypto.randomUUID(),
+      phoneE164: params.phoneE164,
+      messageText: params.messageText,
+      kind: params.kind,
+      createdAt: new Date(nowMs).toISOString(),
+      expiresAt: new Date(nowMs + ttlMs).toISOString(),
+    };
+
+    const { error } = await admin.from("platform_settings").upsert({
+      key: WHATSAPP_BRIDGE_QUEUE_KEY,
+      value: [...existing, nextItem].slice(-100),
+      updated_at: new Date(nowMs).toISOString(),
+    });
+
+    if (error) {
+      return { ok: false, note: "Could not enqueue WhatsApp Bridge job" };
+    }
+
+    return {
+      ok: true,
+      note: "WhatsApp dispatched to LocalLoop Agent Bridge",
+    };
+  } catch {
+    return { ok: false, note: "WhatsApp Bridge queue unavailable" };
+  }
+}
+
+export async function pullWhatsAppBridgeQueue(): Promise<
+  WhatsAppBridgeQueueItem[]
+> {
+  const admin = createAdminClient();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  const [{ data: queueRow }, { data: hbRow }] = await Promise.all([
+    admin
+      .from("platform_settings")
+      .select("value")
+      .eq("key", WHATSAPP_BRIDGE_QUEUE_KEY)
+      .maybeSingle(),
+    admin
+      .from("platform_settings")
+      .select("value, updated_at")
+      .eq("key", WHATSAPP_BRIDGE_HEARTBEAT_KEY)
+      .maybeSingle(),
+  ]);
+
+  const hbPrevMs = hbRow?.updated_at ? new Date(hbRow.updated_at).getTime() : 0;
+  if (nowMs - hbPrevMs > 15_000) {
+    await admin.from("platform_settings").upsert({
+      key: WHATSAPP_BRIDGE_HEARTBEAT_KEY,
+      value: { lastSeenAt: nowIso, status: "online" },
+      updated_at: nowIso,
+    });
+  }
+
+  return Array.isArray(queueRow?.value)
+    ? (queueRow.value as WhatsAppBridgeQueueItem[]).filter(
+        (item) => new Date(item.expiresAt).getTime() > nowMs
+      )
+    : [];
+}
+
+export async function ackWhatsAppBridgeQueue(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const idSet = new Set(ids);
+  const admin = createAdminClient();
+  const nowMs = Date.now();
+
+  const { data: row } = await admin
+    .from("platform_settings")
+    .select("value")
+    .eq("key", WHATSAPP_BRIDGE_QUEUE_KEY)
+    .maybeSingle();
+
+  const remaining = Array.isArray(row?.value)
+    ? (row.value as WhatsAppBridgeQueueItem[]).filter(
+        (item) =>
+          !idSet.has(item.id) && new Date(item.expiresAt).getTime() > nowMs
+      )
+    : [];
+
+  await admin.from("platform_settings").upsert({
+    key: WHATSAPP_BRIDGE_QUEUE_KEY,
+    value: remaining,
+    updated_at: new Date(nowMs).toISOString(),
+  });
+}
 
 function maskPhoneForAudit(phoneE164: string): string {
   if (phoneE164.length < 6) return "***";
@@ -307,6 +429,14 @@ export async function dispatchAutomatedWhatsAppOtp(params: {
       };
     }
 
+    if (cfg.provider === "bridge_queue") {
+      return enqueueWhatsAppBridgeMessage({
+        phoneE164: params.phoneE164,
+        messageText: params.messageText,
+        kind: "otp",
+      });
+    }
+
     const authkey = process.env.MSG91_AUTH_KEY?.trim() ?? "";
     const integratedNumber = process.env.MSG91_WHATSAPP_NUMBER?.trim() ?? "";
     const templateName =
@@ -474,7 +604,20 @@ export async function sendWhatsAppGatewayTextMessage(params: {
     }
   }
 
+  // 3. LocalLoop Background WhatsApp Agent Bridge fallback
+  if (process.env.WHATSAPP_BRIDGE_SECRET?.trim()) {
+    return enqueueWhatsAppBridgeMessage({
+      phoneE164: params.phoneE164,
+      messageText: summaryTextOrMessage(params.messageText),
+      kind: "receipt",
+    });
+  }
+
   return { ok: false, note: "WhatsApp gateway not configured" };
+}
+
+function summaryTextOrMessage(text: string): string {
+  return text;
 }
 
 async function appendDispatchAudit(entry: AutomatedOtpDispatchLog): Promise<void> {
