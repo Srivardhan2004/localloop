@@ -1602,10 +1602,12 @@ export function PosPanel({
                       size="sm"
                       variant="outline"
                       disabled={sendingReceiptId === s.id}
-                      onClick={() => void handleSendReceipt(s, ["sms"])}
+                      onClick={() =>
+                        void handleSendReceipt(s, ["sms", "whatsapp"])
+                      }
                     >
-                      <Smartphone className="h-3 w-3" />
-                      {sendingReceiptId === s.id ? "..." : "SMS"}
+                      <Send className="h-3 w-3" />
+                      {sendingReceiptId === s.id ? "..." : "SMS + WA"}
                     </Button>
                   )}
                   <Button
