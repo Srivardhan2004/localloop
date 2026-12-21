@@ -230,17 +230,28 @@ export async function dispatchAutomatedWhatsAppOtp(params: {
         process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim() ?? "";
       const templateName = process.env.WHATSAPP_OTP_TEMPLATE_NAME?.trim();
       const langCode = process.env.WHATSAPP_OTP_LANG?.trim() || "en_US";
+      const graphUrl = `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`;
 
-      const payload = templateName
-        ? {
-            messaging_product: "whatsapp",
-            recipient_type: "individual",
-            to: mobile,
-            type: "template",
-            template: {
-              name: templateName,
-              language: { code: langCode },
-              components: [
+      const postMeta = async (payloadBody: Record<string, unknown>) =>
+        fetch(graphUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payloadBody),
+        });
+
+      const buildTemplatePayload = (includeButton: boolean) => ({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: mobile,
+        type: "template",
+        template: {
+          name: templateName,
+          language: { code: langCode },
+          components: includeButton
+            ? [
                 {
                   type: "body",
                   parameters: [{ type: "text", text: params.otp }],
@@ -251,28 +262,34 @@ export async function dispatchAutomatedWhatsAppOtp(params: {
                   index: "0",
                   parameters: [{ type: "text", text: params.otp }],
                 },
+              ]
+            : [
+                {
+                  type: "body",
+                  parameters: [{ type: "text", text: params.otp }],
+                },
               ],
-            },
-          }
-        : {
-            messaging_product: "whatsapp",
-            recipient_type: "individual",
-            to: mobile,
-            type: "text",
-            text: { body: params.messageText },
-          };
+        },
+      });
 
-      const res = await fetch(
-        `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload),
+      let res: Response;
+      if (templateName) {
+        // Try standard Meta Authentication template (body + copy-code URL button) first;
+        // if the template has no URL button, automatically fall back to body-only params.
+        res = await postMeta(buildTemplatePayload(true));
+        if (!res.ok) {
+          res = await postMeta(buildTemplatePayload(false));
         }
-      );
+      } else {
+        res = await postMeta({
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: mobile,
+          type: "text",
+          text: { body: params.messageText },
+        });
+      }
+
       if (!res.ok) {
         const errJson = (await res.json().catch(() => ({}))) as {
           error?: { message?: string };
@@ -362,41 +379,102 @@ export async function sendWhatsAppGatewayTextMessage(params: {
   phoneE164: string;
   messageText: string;
 }): Promise<{ ok: boolean; note: string }> {
-  const url = process.env.WHATSAPP_GATEWAY_URL?.trim();
-  if (!url) {
-    return { ok: false, note: "WhatsApp gateway URL not configured" };
-  }
-  const token = process.env.WHATSAPP_GATEWAY_TOKEN?.trim();
-  const session = process.env.WHATSAPP_GATEWAY_SESSION?.trim() || "default";
   const mobile = toMsg91Mobile(params.phoneE164);
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-    headers["X-Api-Key"] = token;
-  }
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        phone: mobile,
-        phoneE164: params.phoneE164,
-        number: mobile,
-        chatId: `${mobile}@c.us`,
-        session,
-        text: params.messageText,
-        message: params.messageText,
-      }),
-    });
-    if (!res.ok) {
-      return { ok: false, note: `WhatsApp gateway HTTP ${res.status}` };
+
+  // 1. Custom Automated WhatsApp Bridge Webhook
+  const url = process.env.WHATSAPP_GATEWAY_URL?.trim();
+  if (url) {
+    const token = process.env.WHATSAPP_GATEWAY_TOKEN?.trim();
+    const session = process.env.WHATSAPP_GATEWAY_SESSION?.trim() || "default";
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+      headers["X-Api-Key"] = token;
     }
-    return { ok: true, note: "WhatsApp sent automatically via Gateway" };
-  } catch {
-    return { ok: false, note: "WhatsApp gateway unreachable" };
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          phone: mobile,
+          phoneE164: params.phoneE164,
+          number: mobile,
+          chatId: `${mobile}@c.us`,
+          session,
+          text: params.messageText,
+          message: params.messageText,
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, note: `WhatsApp gateway HTTP ${res.status}` };
+      }
+      return { ok: true, note: "WhatsApp sent automatically via Gateway" };
+    } catch {
+      return { ok: false, note: "WhatsApp gateway unreachable" };
+    }
   }
+
+  // 2. Meta WhatsApp Cloud API fallback for digital receipts / alerts
+  const metaToken = process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim();
+  const metaPhoneId = process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim();
+  if (metaToken && metaPhoneId) {
+    try {
+      const receiptTpl = process.env.WHATSAPP_RECEIPT_TEMPLATE_NAME?.trim();
+      const langCode = process.env.WHATSAPP_OTP_LANG?.trim() || "en_US";
+      const payload = receiptTpl
+        ? {
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: mobile,
+            type: "template",
+            template: {
+              name: receiptTpl,
+              language: { code: langCode },
+              components: [
+                {
+                  type: "body",
+                  parameters: [{ type: "text", text: params.messageText }],
+                },
+              ],
+            },
+          }
+        : {
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: mobile,
+            type: "text",
+            text: { body: params.messageText },
+          };
+
+      const res = await fetch(
+        `https://graph.facebook.com/v21.0/${metaPhoneId}/messages`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${metaToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+      if (!res.ok) {
+        return {
+          ok: false,
+          note: `Meta WhatsApp Cloud API returned HTTP ${res.status}`,
+        };
+      }
+      return {
+        ok: true,
+        note: "WhatsApp sent automatically via Meta Cloud API",
+      };
+    } catch {
+      return { ok: false, note: "Meta WhatsApp Cloud API unreachable" };
+    }
+  }
+
+  return { ok: false, note: "WhatsApp gateway not configured" };
 }
 
 async function appendDispatchAudit(entry: AutomatedOtpDispatchLog): Promise<void> {
