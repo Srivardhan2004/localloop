@@ -5,6 +5,10 @@ import {
   toMsg91Mobile,
   type Msg91StatusSummary,
 } from "./msg91-helpers";
+import {
+  getPhoneSimGatewayConfig,
+  sendPhoneSimTextMessage,
+} from "./phone-sim-otp";
 
 export { getMsg91Status, toMsg91Mobile, type Msg91StatusSummary };
 
@@ -295,10 +299,26 @@ export async function dispatchMsg91SmsCampaign(params: {
   const sender = process.env.MSG91_SMS_SENDER_ID?.trim();
 
   if (!authkey || !templateId || !sender) {
+    if (getPhoneSimGatewayConfig().isConfigured) {
+      let sentCount = 0;
+      for (const r of params.recipients) {
+        const res = await sendPhoneSimTextMessage({
+          phoneE164: r.phone_e164,
+          messageText: r.renderedMessage,
+        });
+        if (res.ok) sentCount += 1;
+      }
+      if (sentCount > 0) {
+        return {
+          dispatched: true,
+          statusNote: `Sent ${sentCount}/${params.recipients.length} SMS via owner Phone SIM (+918919655002) + Customer Inbox`,
+        };
+      }
+    }
     return {
       dispatched: false,
       statusNote:
-        "Delivered to LocalLoop Customer Inbox (set MSG91_AUTH_KEY, MSG91_SMS_TEMPLATE_ID & MSG91_SMS_SENDER_ID for live SMS)",
+        "Delivered to LocalLoop Customer Inbox (connect SMSGate or MSG91 DLT keys for live SMS)",
     };
   }
 
@@ -509,11 +529,24 @@ export async function sendTransactionalReceiptMessage(params: {
   const summaryText = `Bill ${params.billNumber} at ${params.businessName}: Paid ${amountLabel} via ${params.paymentMethod.toUpperCase()}${savingsSuffix}. Receipt: ${params.receiptUrl}`;
 
   if (!authkey) {
+    if (getPhoneSimGatewayConfig().isConfigured) {
+      const simRes = await sendPhoneSimTextMessage({
+        phoneE164: params.phoneE164,
+        messageText: summaryText,
+      });
+      if (simRes.ok) {
+        return {
+          sent: true,
+          channel: "sms",
+          statusNote: `Customer Inbox + ${simRes.note}`,
+        };
+      }
+    }
     return {
       sent: false,
       channel: "inbox_only",
       statusNote:
-        "Delivered to Customer Inbox (set MSG91_AUTH_KEY + WhatsApp/SMS template env vars for automatic phone delivery)",
+        "Delivered to Customer Inbox (connect SMSGate or MSG91 keys for automatic phone receipt SMS)",
     };
   }
 
@@ -622,6 +655,17 @@ export async function sendTransactionalReceiptMessage(params: {
       }
     } catch {
       notes.push("SMS gateway unreachable");
+    }
+  }
+
+  if (!whatsappSent && !smsSent && getPhoneSimGatewayConfig().isConfigured) {
+    const simRes = await sendPhoneSimTextMessage({
+      phoneE164: params.phoneE164,
+      messageText: summaryText,
+    });
+    if (simRes.ok) {
+      smsSent = true;
+      notes.push(simRes.note);
     }
   }
 

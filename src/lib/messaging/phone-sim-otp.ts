@@ -73,9 +73,23 @@ async function pushToPhoneGateway(params: {
 
     const username = process.env.SMS_GATEWAY_USERNAME?.trim() ?? "";
     const password = process.env.SMS_GATEWAY_PASSWORD?.trim() ?? "";
+    const deviceId = process.env.SMS_GATEWAY_DEVICE_ID?.trim();
+    const simNumberRaw = process.env.SMS_GATEWAY_SIM_NUMBER?.trim();
+    const simNumber = simNumberRaw ? Number(simNumberRaw) : NaN;
     const basicAuth = Buffer.from(`${username}:${password}`, "utf8").toString(
       "base64"
     );
+
+    const payloadBody: Record<string, unknown> = {
+      textMessage: { text: params.messageText },
+      phoneNumbers: [params.phoneE164],
+    };
+    if (deviceId) {
+      payloadBody.deviceId = deviceId;
+    }
+    if (Number.isInteger(simNumber) && simNumber > 0) {
+      payloadBody.simNumber = simNumber;
+    }
 
     const res = await fetch(cfg.url, {
       method: "POST",
@@ -83,10 +97,7 @@ async function pushToPhoneGateway(params: {
         Authorization: `Basic ${basicAuth}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        textMessage: { text: params.messageText },
-        phoneNumbers: [params.phoneE164],
-      }),
+      body: JSON.stringify(payloadBody),
     });
 
     if (!res.ok) {
@@ -106,6 +117,13 @@ async function pushToPhoneGateway(params: {
       note: "Phone SMS gateway unreachable; queued in Super Admin Outbox",
     };
   }
+}
+
+export async function sendPhoneSimTextMessage(params: {
+  phoneE164: string;
+  messageText: string;
+}): Promise<{ ok: boolean; note: string }> {
+  return pushToPhoneGateway(params);
 }
 
 async function appendOutboxEntry(entry: SimOtpOutboxItem): Promise<void> {
