@@ -139,7 +139,7 @@ describe("Phase 1: Registration & login input validation", () => {
         accountType: "user",
         fullName: "Dyavanapelli Srivardhan Simha",
         phone: "8919655002",
-        email: "Srivardhandyavanpelli4@gmail.com",
+        email: "Srivardhandyavanapelli4@gmail.com",
         otpChannel: "sms",
         otp: "123456",
         password: "StrongPassword123",
@@ -173,7 +173,7 @@ describe("Phase 1: Registration & login input validation", () => {
     assert.equal(
       forgotPasswordResetSchema.safeParse({
         action: "reset",
-        identifier: "Srivardhandyavanpelli4@gmail.com",
+        identifier: "Srivardhandyavanapelli4@gmail.com",
         otp: "482910",
         newPassword: "NewStrongPassword1",
       }).success,
@@ -181,7 +181,7 @@ describe("Phase 1: Registration & login input validation", () => {
     );
     assert.equal(
       isAuthorizedSuperAdminIdentity(
-        "Srivardhandyavanpelli4@gmail.com",
+        "Srivardhandyavanapelli4@gmail.com",
         "+918919655002"
       ),
       true
@@ -192,7 +192,7 @@ describe("Phase 1: Registration & login input validation", () => {
     );
     assert.equal(
       isAuthorizedSuperAdminIdentity(
-        "Srivardhandyavanpelli4@gmail.com",
+        "Srivardhandyavanapelli4@gmail.com",
         "+919999999999"
       ),
       false

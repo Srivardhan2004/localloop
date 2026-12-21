@@ -7,18 +7,34 @@ import { AlertCircle, CheckCircle2, KeyRound, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({
+  smsOtpConfigured = false,
+  verifiedLinkEmail = null,
+}: {
+  smsOtpConfigured?: boolean;
+  verifiedLinkEmail?: string | null;
+}) {
   const router = useRouter();
-  const [step, setStep] = useState<"request" | "reset">("request");
+  const [step, setStep] = useState<"request" | "reset" | "session_reset">(
+    verifiedLinkEmail ? "session_reset" : "request"
+  );
   const [identifier, setIdentifier] = useState("");
-  const [channel, setChannel] = useState<"sms" | "email">("sms");
-  const [maskedDestination, setMaskedDestination] = useState<string | null>(null);
+  const [channel, setChannel] = useState<"sms" | "email">(
+    smsOtpConfigured ? "sms" : "email"
+  );
+  const [maskedDestination, setMaskedDestination] = useState<string | null>(
+    null
+  );
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(
+    verifiedLinkEmail
+      ? `Email link verified for ${verifiedLinkEmail}. Enter your new password below.`
+      : null
+  );
 
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
@@ -35,14 +51,18 @@ export function ForgotPasswordForm() {
       const data = (await res.json()) as {
         error?: string;
         message?: string;
+        channel?: "sms" | "email";
         maskedDestination?: string;
       };
       if (!res.ok) {
         setError(data.error ?? "Failed to send verification code.");
         return;
       }
+      if (data.channel) {
+        setChannel(data.channel);
+      }
       setMaskedDestination(data.maskedDestination ?? null);
-      setNotice(data.message ?? "6-digit verification code sent.");
+      setNotice(data.message ?? "Verification code sent.");
       setStep("reset");
     } catch {
       setError("Network error requesting reset code.");
@@ -63,16 +83,21 @@ export function ForgotPasswordForm() {
 
     setBusy(true);
     try {
+      const payload =
+        step === "session_reset"
+          ? { action: "complete_session_reset", newPassword }
+          : {
+              action: "reset",
+              identifier,
+              channel,
+              otp,
+              newPassword,
+            };
+
       const res = await fetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "reset",
-          identifier,
-          channel,
-          otp,
-          newPassword,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -122,55 +147,71 @@ export function ForgotPasswordForm() {
           <div className="grid grid-cols-2 gap-2">
             <Button
               type="button"
-              variant={channel === "sms" ? "primary" : "outline"}
-              size="sm"
-              onClick={() => setChannel("sms")}
-            >
-              MSG91 Mobile SMS OTP
-            </Button>
-            <Button
-              type="button"
               variant={channel === "email" ? "primary" : "outline"}
               size="sm"
               onClick={() => setChannel("email")}
             >
-              Email OTP
+              Email Verification
+            </Button>
+            <Button
+              type="button"
+              variant={channel === "sms" ? "primary" : "outline"}
+              size="sm"
+              onClick={() => setChannel("sms")}
+            >
+              {smsOtpConfigured ? "Mobile SMS OTP" : "Mobile SMS (Auto Email)"}
             </Button>
           </div>
+
+          {!smsOtpConfigured && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              SMS gateway keys are not set yet — verification codes and reset
+              links are automatically sent to your account email inbox.
+            </p>
+          )}
 
           <Button type="submit" className="w-full" disabled={busy}>
             {busy ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Sending OTP...
+                Sending Verification...
               </>
+            ) : channel === "sms" && smsOtpConfigured ? (
+              "Send 6-Digit SMS OTP"
             ) : (
-              `Send 6-Digit ${channel === "sms" ? "SMS" : "Email"} OTP`
+              "Send Email Verification"
             )}
           </Button>
         </form>
       ) : (
         <form onSubmit={handleResetPassword} className="space-y-4">
-          {maskedDestination && (
+          {maskedDestination && step === "reset" && (
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Verification code sent to <strong>{maskedDestination}</strong> via{" "}
-              {channel.toUpperCase()}.
+              Verification sent to <strong>{maskedDestination}</strong> via{" "}
+              {channel.toUpperCase()}. Enter your 6-digit code below or click
+              the verification link inside your email.
             </p>
           )}
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              6-Digit Verification OTP
-            </label>
-            <Input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              placeholder="Enter 6-digit code"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              required
-            />
-          </div>
+
+          {step === "reset" && (
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                6-Digit Verification OTP
+              </label>
+              <Input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="Enter 6-digit code"
+                value={otp}
+                onChange={(e) =>
+                  setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                }
+                required
+              />
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
               New Password
@@ -200,15 +241,21 @@ export function ForgotPasswordForm() {
           <div className="flex gap-2">
             <Button type="submit" className="flex-1" disabled={busy}>
               <KeyRound className="h-4 w-4" />
-              {busy ? "Resetting..." : "Verify OTP & Set New Password"}
+              {busy
+                ? "Resetting..."
+                : step === "session_reset"
+                  ? "Save New Password"
+                  : "Verify OTP & Set New Password"}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setStep("request")}
-            >
-              Back
-            </Button>
+            {step === "reset" && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setStep("request")}
+              >
+                Back
+              </Button>
+            )}
           </div>
         </form>
       )}

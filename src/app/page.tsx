@@ -622,11 +622,11 @@ export default async function HomePage() {
                 </p>
                 <div className="flex flex-wrap items-center gap-4 pt-2">
                   <a
-                    href="mailto:Srivardhandyavanpelli4@gmail.com?subject=LocalLoop%20Vendor%20Help%20Request"
+                    href="mailto:Srivardhandyavanapelli4@gmail.com?subject=LocalLoop%20Vendor%20Help%20Request"
                     className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#e11d74] to-[#ff5845] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-rose-600/30 transition hover:brightness-110"
                   >
                     <Mail className="h-4 w-4" />
-                    Email Support: Srivardhandyavanpelli4@gmail.com
+                    Email Support: Srivardhandyavanapelli4@gmail.com
                   </a>
                   <Link
                     href="/forgot-password"
@@ -692,10 +692,10 @@ export default async function HomePage() {
               Forgot password
             </Link>
             <a
-              href="mailto:Srivardhandyavanpelli4@gmail.com"
+              href="mailto:Srivardhandyavanapelli4@gmail.com"
               className="font-semibold text-[#ff5ca8] hover:underline"
             >
-              Srivardhandyavanpelli4@gmail.com
+              Srivardhandyavanapelli4@gmail.com
             </a>
           </div>
         </div>

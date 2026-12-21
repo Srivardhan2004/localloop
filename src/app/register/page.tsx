@@ -4,6 +4,7 @@ import { Store } from "lucide-react";
 import { RegisterForm } from "@/components/auth/register-form";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
+import { getMsg91Status } from "@/lib/messaging/msg91-helpers";
 
 export const instant = false;
 
@@ -12,6 +13,8 @@ export default async function RegisterPage() {
   if (user) {
     redirect("/portal");
   }
+
+  const { smsOtpConfigured } = getMsg91Status();
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
@@ -38,7 +41,7 @@ export default async function RegisterPage() {
           </p>
         </CardHeader>
         <CardContent>
-          <RegisterForm />
+          <RegisterForm smsOtpConfigured={smsOtpConfigured} />
         </CardContent>
       </Card>
     </main>

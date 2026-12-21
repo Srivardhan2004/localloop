@@ -86,26 +86,30 @@ export async function POST(request: Request) {
   }
 
   if (channel === "sms") {
-    if (!phone) {
-      return NextResponse.json(
-        { error: "Enter a valid 10-digit Indian mobile number first." },
-        { status: 400 }
-      );
+    if (!getMsg91Status().smsOtpConfigured && email) {
+      // Auto-fallback to Email OTP when MSG91 SMS keys are not set yet
+    } else {
+      if (!phone) {
+        return NextResponse.json(
+          { error: "Enter a valid 10-digit Indian mobile number first." },
+          { status: 400 }
+        );
+      }
+      const smsRes = await sendMsg91SmsOtp({
+        phoneE164: phone,
+        otpLength: 6,
+        otpExpiryMinutes: 10,
+      });
+      if (!smsRes.ok) {
+        return NextResponse.json({ error: smsRes.message }, { status: 400 });
+      }
+      return NextResponse.json({
+        ok: true,
+        channel: "sms",
+        provider: "msg91",
+        message: `6-digit SMS OTP sent to ${phone} via MSG91.`,
+      });
     }
-    const smsRes = await sendMsg91SmsOtp({
-      phoneE164: phone,
-      otpLength: 6,
-      otpExpiryMinutes: 10,
-    });
-    if (!smsRes.ok) {
-      return NextResponse.json({ error: smsRes.message }, { status: 400 });
-    }
-    return NextResponse.json({
-      ok: true,
-      channel: "sms",
-      provider: "msg91",
-      message: `6-digit SMS OTP sent to ${phone} via MSG91.`,
-    });
   }
 
   if (!email) {

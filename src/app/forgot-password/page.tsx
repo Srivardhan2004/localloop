@@ -2,10 +2,34 @@ import Link from "next/link";
 import { Store } from "lucide-react";
 import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { getMsg91Status } from "@/lib/messaging/msg91-helpers";
+import { createClient } from "@/lib/supabase/server";
 
 export const instant = false;
 
-export default function ForgotPasswordPage() {
+export default async function ForgotPasswordPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ verified?: string }>;
+}) {
+  const params = await searchParams;
+  const { smsOtpConfigured } = getMsg91Status();
+
+  let verifiedEmail: string | null = null;
+  if (params.verified === "1") {
+    try {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user?.email) {
+        verifiedEmail = user.email;
+      }
+    } catch {
+      verifiedEmail = null;
+    }
+  }
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
       <div className="mb-6 flex items-center gap-2.5">
@@ -26,12 +50,15 @@ export default function ForgotPasswordPage() {
         <CardHeader>
           <h1 className="text-xl font-semibold">Reset your password</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Verify with a 6-digit code sent to your account email using either
-            your registered email or 10-digit mobile number.
+            Enter your registered email or 10-digit mobile number to receive a
+            verification email{smsOtpConfigured ? " or SMS OTP" : ""}.
           </p>
         </CardHeader>
         <CardContent>
-          <ForgotPasswordForm />
+          <ForgotPasswordForm
+            smsOtpConfigured={smsOtpConfigured}
+            verifiedLinkEmail={verifiedEmail}
+          />
         </CardContent>
       </Card>
     </main>

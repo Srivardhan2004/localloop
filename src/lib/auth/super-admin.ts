@@ -1,11 +1,11 @@
 export const EXCLUSIVE_SUPER_ADMIN_EMAIL =
-  "srivardhandyavanpelli4@gmail.com";
+  "srivardhandyavanapelli4@gmail.com";
 export const EXCLUSIVE_SUPER_ADMIN_PHONE = "+918919655002";
 export const EXCLUSIVE_SUPER_ADMIN_NAME = "Dyavanapelli Srivardhan Simha";
 
 /**
  * Enforces that only the designated platform owner account
- * (Srivardhandyavanpelli4@gmail.com / +918919655002 / Dyavanapelli Srivardhan Simha)
+ * (Srivardhandyavanapelli4@gmail.com / +918919655002 / Dyavanapelli Srivardhan Simha)
  * can ever hold or exercise the super_admin role (and direct access to all 3 portals).
  */
 export function isAuthorizedSuperAdminIdentity(

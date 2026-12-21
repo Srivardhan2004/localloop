@@ -75,15 +75,15 @@ function answerVisitorQuestion(raw: string): {
   if (/(help|support|email|contact|issue|problem|demo|human)/.test(q)) {
     return {
       text:
-        "Need personal setup help or a shop onboarding demo? Email our LocalLoop support team anytime at Srivardhandyavanpelli4@gmail.com and we will assist you!",
-      actionHref: "mailto:Srivardhandyavanpelli4@gmail.com",
-      actionLabel: "Email Srivardhandyavanpelli4@gmail.com",
+        "Need personal setup help or a shop onboarding demo? Email our LocalLoop support team anytime at Srivardhandyavanapelli4@gmail.com and we will assist you!",
+      actionHref: "mailto:Srivardhandyavanapelli4@gmail.com",
+      actionLabel: "Email Srivardhandyavanapelli4@gmail.com",
     };
   }
 
   return {
     text:
-      "LocalLoop helps Grocery, Retail/Tiles, Salon, Car Wash, Gym & Medical shops manage stock & expiry alerts, accept direct Shop UPI QR payments with staff POS, and retain customers with digital loyalty QR cards & MSG91 SMS/WhatsApp offers. Need personal help? Email Srivardhandyavanpelli4@gmail.com.",
+      "LocalLoop helps Grocery, Retail/Tiles, Salon, Car Wash, Gym & Medical shops manage stock & expiry alerts, accept direct Shop UPI QR payments with staff POS, and retain customers with digital loyalty QR cards & MSG91 SMS/WhatsApp offers. Need personal help? Email Srivardhandyavanapelli4@gmail.com.",
     actionHref: "/register",
     actionLabel: "Create Free Account",
   };

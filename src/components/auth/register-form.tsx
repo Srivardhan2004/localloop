@@ -7,12 +7,18 @@ import { AlertCircle, Loader2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export function RegisterForm() {
+export function RegisterForm({
+  smsOtpConfigured = false,
+}: {
+  smsOtpConfigured?: boolean;
+}) {
   const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [otpChannel, setOtpChannel] = useState<"sms" | "email">("sms");
+  const [otpChannel, setOtpChannel] = useState<"sms" | "email">(
+    smsOtpConfigured ? "sms" : "email"
+  );
   const [otp, setOtp] = useState("");
   const [otpSending, setOtpSending] = useState(false);
   const [otpStatus, setOtpStatus] = useState<string | null>(null);

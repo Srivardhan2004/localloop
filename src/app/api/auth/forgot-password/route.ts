@@ -7,6 +7,7 @@ import {
   verifyMsg91EmailOtp,
   verifyMsg91SmsOtp,
 } from "@/lib/messaging/msg91";
+import { resolvePublicOrigin } from "@/lib/sales/receipt-token";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
@@ -147,27 +148,35 @@ export async function POST(request: Request) {
       );
     }
 
-    if (parsed.data.channel === "sms") {
-      if (!resolved.phoneE164) {
+    let effectiveChannel = parsed.data.channel;
+    let fallbackNotice = "";
+
+    if (effectiveChannel === "sms") {
+      if (!getMsg91Status().smsOtpConfigured) {
+        effectiveChannel = "email";
+        fallbackNotice =
+          "MSG91 SMS OTP keys are not set yet — automatically sent verification to your email instead. ";
+      } else if (!resolved.phoneE164) {
         return NextResponse.json(
           { error: "No mobile number linked to this account. Use Email OTP." },
           { status: 400 }
         );
+      } else {
+        const smsRes = await sendMsg91SmsOtp({
+          phoneE164: resolved.phoneE164,
+          otpLength: 6,
+          otpExpiryMinutes: 10,
+        });
+        if (!smsRes.ok) {
+          return NextResponse.json({ error: smsRes.message }, { status: 400 });
+        }
+        return NextResponse.json({
+          ok: true,
+          channel: "sms",
+          maskedDestination: maskPhone(resolved.phoneE164),
+          message: `6-digit SMS OTP sent to ${maskPhone(resolved.phoneE164)} via MSG91.`,
+        });
       }
-      const smsRes = await sendMsg91SmsOtp({
-        phoneE164: resolved.phoneE164,
-        otpLength: 6,
-        otpExpiryMinutes: 10,
-      });
-      if (!smsRes.ok) {
-        return NextResponse.json({ error: smsRes.message }, { status: 400 });
-      }
-      return NextResponse.json({
-        ok: true,
-        channel: "sms",
-        maskedDestination: maskPhone(resolved.phoneE164),
-        message: `6-digit SMS OTP sent to ${maskPhone(resolved.phoneE164)} via MSG91.`,
-      });
     }
 
     if (getMsg91Status().emailOtpConfigured) {
@@ -182,14 +191,18 @@ export async function POST(request: Request) {
         ok: true,
         channel: "email",
         maskedDestination: maskEmail(resolved.email),
-        message: `6-digit Email OTP sent to ${maskEmail(resolved.email)} via MSG91.`,
+        message: `${fallbackNotice}6-digit Email OTP sent to ${maskEmail(resolved.email)} via MSG91.`,
       });
     }
 
     const supabase = await createClient();
+    const origin = resolvePublicOrigin(request);
     const { error: otpErr } = await supabase.auth.signInWithOtp({
       email: resolved.email,
-      options: { shouldCreateUser: false },
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent("/forgot-password?verified=1")}`,
+      },
     });
 
     if (otpErr) {
@@ -203,7 +216,62 @@ export async function POST(request: Request) {
       ok: true,
       channel: "email",
       maskedDestination: maskEmail(resolved.email),
-      message: `6-digit verification code sent to ${maskEmail(resolved.email)}.`,
+      message: `${fallbackNotice}Verification email sent to ${maskEmail(resolved.email)}. Enter the 6-digit code OR click the verification link in your email inbox.`,
+    });
+  }
+
+  if (body.action === "complete_session_reset") {
+    const newPassword =
+      typeof body.newPassword === "string" ? body.newPassword : "";
+    if (newPassword.length < 8 || newPassword.length > 72) {
+      return NextResponse.json(
+        { error: "New password must be between 8 and 72 characters." },
+        { status: 400 }
+      );
+    }
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authErr,
+    } = await supabase.auth.getUser();
+
+    if (authErr || !user) {
+      return NextResponse.json(
+        {
+          error:
+            "Verification link session expired. Request a new password reset email.",
+        },
+        { status: 401 }
+      );
+    }
+
+    const admin = createAdminClient();
+    const { error: updErr } = await admin.auth.admin.updateUserById(user.id, {
+      password: newPassword,
+      email_confirm: true,
+    });
+
+    if (updErr) {
+      return NextResponse.json(
+        { error: updErr.message || "Could not update password." },
+        { status: 500 }
+      );
+    }
+
+    await admin.from("audit_logs").insert({
+      actor_user_id: user.id,
+      action: "auth.password_reset",
+      entity_type: "user",
+      entity_id: user.id,
+      metadata: { method: "email_link" },
+    });
+
+    await supabase.auth.signOut();
+
+    return NextResponse.json({
+      ok: true,
+      message: "Password updated! Please sign in with your new password.",
     });
   }
 
