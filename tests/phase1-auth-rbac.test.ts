@@ -187,6 +187,16 @@ describe("Phase 1: Registration & login input validation", () => {
       true
     );
     assert.equal(
+      forgotPasswordResetSchema.safeParse({
+        action: "reset",
+        identifier: "Srivardhandyavanapelli4@gmail.com",
+        channel: "email",
+        otp: "50767793",
+        newPassword: "NewStrongPassword1",
+      }).success,
+      true
+    );
+    assert.equal(
       isAuthorizedSuperAdminIdentity(
         "Srivardhandyavanapelli4@gmail.com",
         "+918919655002"

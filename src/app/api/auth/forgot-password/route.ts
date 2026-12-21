@@ -336,7 +336,7 @@ export async function POST(request: Request) {
           {
             error:
               verifyErr?.message ||
-              "Invalid or expired 6-digit verification code.",
+              "Invalid or expired verification code.",
           },
           { status: 400 }
         );

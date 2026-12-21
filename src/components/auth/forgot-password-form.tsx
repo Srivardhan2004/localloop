@@ -188,24 +188,24 @@ export function ForgotPasswordForm({
           {maskedDestination && step === "reset" && (
             <p className="text-xs text-slate-600 dark:text-slate-400">
               Verification sent to <strong>{maskedDestination}</strong> via{" "}
-              {channel.toUpperCase()}. Enter your 6-digit code below or click
-              the verification link inside your email.
+              {channel.toUpperCase()}. Enter your verification code below or
+              click the verification link inside your email.
             </p>
           )}
 
           {step === "reset" && (
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                6-Digit Verification OTP
+                Verification OTP (6–8 digits)
               </label>
               <Input
                 type="text"
                 inputMode="numeric"
-                maxLength={6}
-                placeholder="Enter 6-digit code"
+                maxLength={8}
+                placeholder="Enter 6 or 8-digit code"
                 value={otp}
                 onChange={(e) =>
-                  setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  setOtp(e.target.value.replace(/\D/g, "").slice(0, 8))
                 }
                 required
               />

@@ -186,15 +186,15 @@ export function RegisterForm({
 
       <div className="space-y-1.5">
         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-          Verification Code (6-digit {otpChannel.toUpperCase()} OTP)
+          Verification Code ({otpChannel.toUpperCase()} OTP)
         </label>
         <Input
           type="text"
           inputMode="numeric"
-          maxLength={6}
-          placeholder={`Enter 6-digit ${otpChannel === "sms" ? "SMS" : "Email"} OTP`}
+          maxLength={8}
+          placeholder={`Enter ${otpChannel === "sms" ? "6-digit SMS" : "6–8 digit Email"} OTP`}
           value={otp}
-          onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 8))}
           required
         />
         <p className="text-[11px] text-slate-500">
