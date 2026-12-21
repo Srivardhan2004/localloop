@@ -159,14 +159,16 @@ export function ForgotPasswordForm({
               size="sm"
               onClick={() => setChannel("sms")}
             >
-              {smsOtpConfigured ? "Mobile SMS OTP" : "Mobile SMS (Auto Email)"}
+              {smsOtpConfigured
+                ? "SMS OTP (Auto SIM/Gateway)"
+                : "SMS OTP (SIM 8919655002)"}
             </Button>
           </div>
 
-          {!smsOtpConfigured && (
+          {!smsOtpConfigured && channel === "sms" && (
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              SMS gateway keys are not set yet — verification codes and reset
-              links are automatically sent to your account email inbox.
+              Free Mobile SIM Mode: OTP is queued for your SIM (8919655002) in
+              /admin — connect sms-gate.app for hands-free automatic SMS!
             </p>
           )}
 
@@ -176,7 +178,7 @@ export function ForgotPasswordForm({
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Sending Verification...
               </>
-            ) : channel === "sms" && smsOtpConfigured ? (
+            ) : channel === "sms" ? (
               "Send 6-Digit SMS OTP"
             ) : (
               "Send Email Verification"

@@ -10,6 +10,7 @@ import {
   verifyMsg91EmailOtp,
   verifyMsg91SmsOtp,
 } from "@/lib/messaging/msg91";
+import { verifyPhoneSimOtp } from "@/lib/messaging/phone-sim-otp";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { registerSchema } from "@/lib/validators/auth";
 
@@ -113,10 +114,16 @@ export async function POST(request: Request) {
   let createdFreshAuthUser = false;
 
   if (data.otpChannel === "sms") {
-    const smsVerify = await verifyMsg91SmsOtp({
-      phoneE164: data.phone,
-      otp: data.otp,
-    });
+    const smsVerify = getMsg91Status().smsOtpConfigured
+      ? await verifyMsg91SmsOtp({
+          phoneE164: data.phone,
+          otp: data.otp,
+        })
+      : await verifyPhoneSimOtp({
+          purpose: "register",
+          phoneE164: data.phone,
+          otp: data.otp,
+        });
     if (!smsVerify.ok) {
       return NextResponse.json({ error: smsVerify.message }, { status: 400 });
     }

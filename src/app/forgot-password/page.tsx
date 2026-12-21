@@ -13,7 +13,7 @@ export default async function ForgotPasswordPage({
   searchParams: Promise<{ verified?: string }>;
 }) {
   const params = await searchParams;
-  const { smsOtpConfigured } = getMsg91Status();
+  const { smsOtpReady } = getMsg91Status();
 
   let verifiedEmail: string | null = null;
   if (params.verified === "1") {
@@ -51,12 +51,12 @@ export default async function ForgotPasswordPage({
           <h1 className="text-xl font-semibold">Reset your password</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Enter your registered email or 10-digit mobile number to receive a
-            verification email{smsOtpConfigured ? " or SMS OTP" : ""}.
+            6-digit code via Email or Mobile SIM SMS.
           </p>
         </CardHeader>
         <CardContent>
           <ForgotPasswordForm
-            smsOtpConfigured={smsOtpConfigured}
+            smsOtpConfigured={smsOtpReady}
             verifiedLinkEmail={verifiedEmail}
           />
         </CardContent>

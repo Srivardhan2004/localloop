@@ -1,6 +1,8 @@
 export interface Msg91StatusSummary {
   hasAuthKey: boolean;
   smsOtpConfigured: boolean;
+  phoneSimGatewayConfigured: boolean;
+  smsOtpReady: boolean;
   emailOtpConfigured: boolean;
   smsCampaignConfigured: boolean;
   emailCampaignConfigured: boolean;
@@ -11,6 +13,12 @@ export function getMsg91Status(): Msg91StatusSummary {
   const hasAuthKey = Boolean(process.env.MSG91_AUTH_KEY?.trim());
   const smsOtpConfigured =
     hasAuthKey && Boolean(process.env.MSG91_OTP_TEMPLATE_ID?.trim());
+  const phoneSimGatewayConfigured =
+    (Boolean(process.env.SMS_GATEWAY_USERNAME?.trim()) &&
+      Boolean(process.env.SMS_GATEWAY_PASSWORD?.trim())) ||
+    (Boolean(process.env.SMS_GATEWAY_URL?.trim()) &&
+      Boolean(process.env.SMS_GATEWAY_TOKEN?.trim()));
+  const smsOtpReady = smsOtpConfigured || phoneSimGatewayConfigured;
   const emailOtpConfigured =
     hasAuthKey && Boolean(process.env.MSG91_EMAIL_DOMAIN?.trim());
   const smsCampaignConfigured =
@@ -29,6 +37,8 @@ export function getMsg91Status(): Msg91StatusSummary {
   return {
     hasAuthKey,
     smsOtpConfigured,
+    phoneSimGatewayConfigured,
+    smsOtpReady,
     emailOtpConfigured,
     smsCampaignConfigured,
     emailCampaignConfigured,

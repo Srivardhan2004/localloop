@@ -198,8 +198,8 @@ export function RegisterForm({
           required
         />
         <p className="text-[11px] text-slate-500">
-          Powered by MSG91 OTP v5 (Mobile SMS &amp; Email) with automatic
-          Supabase Email OTP fallback.
+          Supports Mobile SMS OTP (owner SIM +91 8919655002 / MSG91) &amp; Email
+          OTP.
         </p>
       </div>
 

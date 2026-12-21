@@ -9,6 +9,12 @@ import {
 } from "../src/lib/auth/roles.ts";
 import { isAuthorizedSuperAdminIdentity } from "../src/lib/auth/super-admin.ts";
 import {
+  buildPhoneSimOtpText,
+  buildPhoneSimStorageKey,
+  getPhoneSimGatewayConfig,
+  hashPhoneSimOtp,
+} from "../src/lib/messaging/phone-sim-otp-helpers.ts";
+import {
   forgotPasswordResetSchema,
   forgotPasswordSendSchema,
   loginSchema,
@@ -197,5 +203,24 @@ describe("Phase 1: Registration & login input validation", () => {
       ),
       false
     );
+  });
+
+  it("generates deterministic Phone-SIM (+918919655002) OTP keys, hashes & gateway defaults", () => {
+    const gw = getPhoneSimGatewayConfig();
+    assert.equal(gw.senderPhone, "+918919655002");
+
+    const kLogin = buildPhoneSimStorageKey("login", "+919876543210");
+    const kReset = buildPhoneSimStorageKey("reset", "+919876543210");
+    assert.notEqual(kLogin, kReset);
+
+    const h1 = hashPhoneSimOtp("login", "+919876543210", "482910");
+    const h2 = hashPhoneSimOtp("login", "+919876543210", "482910");
+    const hBad = hashPhoneSimOtp("login", "+919876543210", "999999");
+    assert.equal(h1, h2);
+    assert.notEqual(h1, hBad);
+
+    const msg = buildPhoneSimOtpText({ purpose: "login", otp: "482910" });
+    assert.match(msg, /482910/);
+    assert.match(msg, /login/i);
   });
 });

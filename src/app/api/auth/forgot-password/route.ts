@@ -7,6 +7,10 @@ import {
   verifyMsg91EmailOtp,
   verifyMsg91SmsOtp,
 } from "@/lib/messaging/msg91";
+import {
+  sendPhoneSimOtp,
+  verifyPhoneSimOtp,
+} from "@/lib/messaging/phone-sim-otp";
 import { resolvePublicOrigin } from "@/lib/sales/receipt-token";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -148,20 +152,17 @@ export async function POST(request: Request) {
       );
     }
 
-    let effectiveChannel = parsed.data.channel;
-    let fallbackNotice = "";
+    const effectiveChannel = parsed.data.channel;
 
     if (effectiveChannel === "sms") {
-      if (!getMsg91Status().smsOtpConfigured) {
-        effectiveChannel = "email";
-        fallbackNotice =
-          "MSG91 SMS OTP keys are not set yet — automatically sent verification to your email instead. ";
-      } else if (!resolved.phoneE164) {
+      if (!resolved.phoneE164) {
         return NextResponse.json(
           { error: "No mobile number linked to this account. Use Email OTP." },
           { status: 400 }
         );
-      } else {
+      }
+
+      if (getMsg91Status().smsOtpConfigured) {
         const smsRes = await sendMsg91SmsOtp({
           phoneE164: resolved.phoneE164,
           otpLength: 6,
@@ -177,6 +178,20 @@ export async function POST(request: Request) {
           message: `6-digit SMS OTP sent to ${maskPhone(resolved.phoneE164)} via MSG91.`,
         });
       }
+
+      const simRes = await sendPhoneSimOtp({
+        purpose: "reset",
+        phoneE164: resolved.phoneE164,
+      });
+      if (!simRes.ok) {
+        return NextResponse.json({ error: simRes.message }, { status: 400 });
+      }
+      return NextResponse.json({
+        ok: true,
+        channel: "sms",
+        maskedDestination: maskPhone(resolved.phoneE164),
+        message: simRes.message,
+      });
     }
 
     if (getMsg91Status().emailOtpConfigured) {
@@ -191,7 +206,7 @@ export async function POST(request: Request) {
         ok: true,
         channel: "email",
         maskedDestination: maskEmail(resolved.email),
-        message: `${fallbackNotice}6-digit Email OTP sent to ${maskEmail(resolved.email)} via MSG91.`,
+        message: `6-digit Email OTP sent to ${maskEmail(resolved.email)} via MSG91.`,
       });
     }
 
@@ -216,7 +231,7 @@ export async function POST(request: Request) {
       ok: true,
       channel: "email",
       maskedDestination: maskEmail(resolved.email),
-      message: `${fallbackNotice}Verification email sent to ${maskEmail(resolved.email)}. Enter the 6-digit code OR click the verification link in your email inbox.`,
+      message: `Verification email sent to ${maskEmail(resolved.email)}. Enter the 6-digit code OR click the verification link in your email inbox.`,
     });
   }
 
@@ -301,10 +316,16 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      const smsVerify = await verifyMsg91SmsOtp({
-        phoneE164: resolved.phoneE164,
-        otp: parsed.data.otp,
-      });
+      const smsVerify = getMsg91Status().smsOtpConfigured
+        ? await verifyMsg91SmsOtp({
+            phoneE164: resolved.phoneE164,
+            otp: parsed.data.otp,
+          })
+        : await verifyPhoneSimOtp({
+            purpose: "reset",
+            phoneE164: resolved.phoneE164,
+            otp: parsed.data.otp,
+          });
       if (!smsVerify.ok) {
         return NextResponse.json({ error: smsVerify.message }, { status: 400 });
       }

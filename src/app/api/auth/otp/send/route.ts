@@ -4,6 +4,7 @@ import {
   sendMsg91EmailOtp,
   sendMsg91SmsOtp,
 } from "@/lib/messaging/msg91";
+import { sendPhoneSimOtp } from "@/lib/messaging/phone-sim-otp";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
@@ -86,15 +87,13 @@ export async function POST(request: Request) {
   }
 
   if (channel === "sms") {
-    if (!getMsg91Status().smsOtpConfigured && email) {
-      // Auto-fallback to Email OTP when MSG91 SMS keys are not set yet
-    } else {
-      if (!phone) {
-        return NextResponse.json(
-          { error: "Enter a valid 10-digit Indian mobile number first." },
-          { status: 400 }
-        );
-      }
+    if (!phone) {
+      return NextResponse.json(
+        { error: "Enter a valid 10-digit Indian mobile number first." },
+        { status: 400 }
+      );
+    }
+    if (getMsg91Status().smsOtpConfigured) {
       const smsRes = await sendMsg91SmsOtp({
         phoneE164: phone,
         otpLength: 6,
@@ -110,6 +109,20 @@ export async function POST(request: Request) {
         message: `6-digit SMS OTP sent to ${phone} via MSG91.`,
       });
     }
+
+    const simRes = await sendPhoneSimOtp({
+      purpose: "register",
+      phoneE164: phone,
+    });
+    if (!simRes.ok) {
+      return NextResponse.json({ error: simRes.message }, { status: 400 });
+    }
+    return NextResponse.json({
+      ok: true,
+      channel: "sms",
+      provider: simRes.mode,
+      message: simRes.message,
+    });
   }
 
   if (!email) {

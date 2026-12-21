@@ -1,4 +1,5 @@
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { AdminSimOtpPanel } from "@/components/admin/admin-sim-otp-panel";
 import {
   BusinessApprovalsPanel,
   type AdminBusinessRow,
@@ -6,6 +7,10 @@ import {
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { SUPER_ADMIN_NAV } from "@/lib/admin/nav";
 import { requireRole } from "@/lib/auth/rbac";
+import {
+  getPhoneSimGatewayConfig,
+  listSimOtpOutbox,
+} from "@/lib/messaging/phone-sim-otp";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const instant = false;
@@ -14,20 +19,27 @@ export default async function SuperAdminDashboardPage() {
   const user = await requireRole("super_admin");
   const admin = createAdminClient();
 
-  const [{ data: businessRows }, { count: customerCount }, { count: categoryCount }] =
-    await Promise.all([
-      admin
-        .from("businesses")
-        .select(
-          "id, name, slug, city, phone_e164, email, branch_count, approval_status, pilot_mode, created_at, business_categories(slug, name), user_profiles!businesses_owner_id_fkey(full_name, email)"
-        )
-        .order("created_at", { ascending: false }),
-      admin.from("customers").select("id", { count: "exact" }).limit(1),
-      admin
-        .from("business_categories")
-        .select("id", { count: "exact" })
-        .limit(1),
-    ]);
+  const [
+    { data: businessRows },
+    { count: customerCount },
+    { count: categoryCount },
+    simGateway,
+    simOutbox,
+  ] = await Promise.all([
+    admin
+      .from("businesses")
+      .select(
+        "id, name, slug, city, phone_e164, email, branch_count, approval_status, pilot_mode, created_at, business_categories(slug, name), user_profiles!businesses_owner_id_fkey(full_name, email)"
+      )
+      .order("created_at", { ascending: false }),
+    admin.from("customers").select("id", { count: "exact" }).limit(1),
+    admin
+      .from("business_categories")
+      .select("id", { count: "exact" })
+      .limit(1),
+    Promise.resolve(getPhoneSimGatewayConfig()),
+    listSimOtpOutbox(),
+  ]);
 
   const businesses: AdminBusinessRow[] = (businessRows ?? []).map((b) => {
     const cat = Array.isArray(b.business_categories)
@@ -125,6 +137,11 @@ export default async function SuperAdminDashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      <AdminSimOtpPanel
+        initialGateway={simGateway}
+        initialItems={simOutbox}
+      />
 
       <BusinessApprovalsPanel initialBusinesses={businesses} />
     </DashboardShell>
