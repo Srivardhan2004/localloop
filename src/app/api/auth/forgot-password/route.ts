@@ -3,12 +3,11 @@ import { normalizeIndianPhone } from "@/lib/auth/phone";
 import {
   getMsg91Status,
   sendMsg91EmailOtp,
-  sendMsg91SmsOtp,
   verifyMsg91EmailOtp,
   verifyMsg91SmsOtp,
 } from "@/lib/messaging/msg91";
 import {
-  sendPhoneSimOtp,
+  sendAutomatedPhoneOtp,
   verifyPhoneSimOtp,
 } from "@/lib/messaging/phone-sim-otp";
 import { resolvePublicOrigin } from "@/lib/sales/receipt-token";
@@ -162,35 +161,19 @@ export async function POST(request: Request) {
         );
       }
 
-      if (getMsg91Status().smsOtpConfigured) {
-        const smsRes = await sendMsg91SmsOtp({
-          phoneE164: resolved.phoneE164,
-          otpLength: 6,
-          otpExpiryMinutes: 10,
-        });
-        if (!smsRes.ok) {
-          return NextResponse.json({ error: smsRes.message }, { status: 400 });
-        }
-        return NextResponse.json({
-          ok: true,
-          channel: "sms",
-          maskedDestination: maskPhone(resolved.phoneE164),
-          message: `6-digit SMS OTP sent to ${maskPhone(resolved.phoneE164)} via MSG91.`,
-        });
-      }
-
-      const simRes = await sendPhoneSimOtp({
+      const autoRes = await sendAutomatedPhoneOtp({
         purpose: "reset",
         phoneE164: resolved.phoneE164,
       });
-      if (!simRes.ok) {
-        return NextResponse.json({ error: simRes.message }, { status: 400 });
+      if (!autoRes.ok) {
+        return NextResponse.json({ error: autoRes.message }, { status: 503 });
       }
       return NextResponse.json({
         ok: true,
         channel: "sms",
+        channels: autoRes.channels,
         maskedDestination: maskPhone(resolved.phoneE164),
-        message: simRes.message,
+        message: autoRes.message,
       });
     }
 
@@ -316,16 +299,17 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      const smsVerify = getMsg91Status().smsOtpConfigured
-        ? await verifyMsg91SmsOtp({
-            phoneE164: resolved.phoneE164,
-            otp: parsed.data.otp,
-          })
-        : await verifyPhoneSimOtp({
-            purpose: "reset",
-            phoneE164: resolved.phoneE164,
-            otp: parsed.data.otp,
-          });
+      let smsVerify = await verifyPhoneSimOtp({
+        purpose: "reset",
+        phoneE164: resolved.phoneE164,
+        otp: parsed.data.otp,
+      });
+      if (!smsVerify.ok && getMsg91Status().smsOtpConfigured) {
+        smsVerify = await verifyMsg91SmsOtp({
+          phoneE164: resolved.phoneE164,
+          otp: parsed.data.otp,
+        });
+      }
       if (!smsVerify.ok) {
         return NextResponse.json({ error: smsVerify.message }, { status: 400 });
       }

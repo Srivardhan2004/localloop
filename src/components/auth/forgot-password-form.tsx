@@ -159,16 +159,14 @@ export function ForgotPasswordForm({
               size="sm"
               onClick={() => setChannel("sms")}
             >
-              {smsOtpConfigured
-                ? "SMS OTP (Auto SIM/Gateway)"
-                : "SMS OTP (SIM 8919655002)"}
+              SMS &amp; WhatsApp OTP
             </Button>
           </div>
 
           {!smsOtpConfigured && channel === "sms" && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Free Mobile SIM Mode: OTP is queued for your SIM (8919655002) in
-              /admin — connect sms-gate.app for hands-free automatic SMS!
+            <p className="text-[11px] text-amber-600 dark:text-amber-300">
+              SMS / WhatsApp gateway env vars are not yet active on this
+              server — Email Verification works anytime.
             </p>
           )}
 
@@ -179,7 +177,7 @@ export function ForgotPasswordForm({
                 Sending Verification...
               </>
             ) : channel === "sms" ? (
-              "Send 6-Digit SMS OTP"
+              "Send 6-Digit SMS & WhatsApp OTP"
             ) : (
               "Send Email Verification"
             )}

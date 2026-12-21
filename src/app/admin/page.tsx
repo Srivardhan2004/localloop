@@ -9,7 +9,8 @@ import { SUPER_ADMIN_NAV } from "@/lib/admin/nav";
 import { requireRole } from "@/lib/auth/rbac";
 import {
   getPhoneSimGatewayConfig,
-  listSimOtpOutbox,
+  getWhatsAppOtpGatewayConfig,
+  listAutomatedOtpLogs,
 } from "@/lib/messaging/phone-sim-otp";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -24,7 +25,8 @@ export default async function SuperAdminDashboardPage() {
     { count: customerCount },
     { count: categoryCount },
     simGateway,
-    simOutbox,
+    whatsappGateway,
+    otpLogs,
   ] = await Promise.all([
     admin
       .from("businesses")
@@ -38,7 +40,8 @@ export default async function SuperAdminDashboardPage() {
       .select("id", { count: "exact" })
       .limit(1),
     Promise.resolve(getPhoneSimGatewayConfig()),
-    listSimOtpOutbox(),
+    Promise.resolve(getWhatsAppOtpGatewayConfig()),
+    listAutomatedOtpLogs(),
   ]);
 
   const businesses: AdminBusinessRow[] = (businessRows ?? []).map((b) => {
@@ -140,7 +143,8 @@ export default async function SuperAdminDashboardPage() {
 
       <AdminSimOtpPanel
         initialGateway={simGateway}
-        initialItems={simOutbox}
+        initialWhatsappGateway={whatsappGateway}
+        initialLogs={otpLogs}
       />
 
       <BusinessApprovalsPanel initialBusinesses={businesses} />

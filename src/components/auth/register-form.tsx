@@ -162,8 +162,8 @@ export function RegisterForm({
             onClick={() => handleSendOtp("sms")}
           >
             {otpSending && otpChannel === "sms"
-              ? "Sending SMS..."
-              : "Send Mobile SMS OTP"}
+              ? "Sending SMS & WhatsApp..."
+              : "Send SMS & WhatsApp OTP"}
           </Button>
           <Button
             type="button"
@@ -198,8 +198,8 @@ export function RegisterForm({
           required
         />
         <p className="text-[11px] text-slate-500">
-          Supports Mobile SMS OTP (owner SIM +91 8919655002 / MSG91) &amp; Email
-          OTP.
+          Automatically dispatches your 6-digit OTP via Mobile SMS &amp;
+          WhatsApp (or Email OTP) with zero wait.
         </p>
       </div>
 

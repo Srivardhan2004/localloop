@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { normalizeIndianPhone } from "@/lib/auth/phone";
-import { getMsg91Status, sendMsg91SmsOtp, verifyMsg91SmsOtp } from "@/lib/messaging/msg91";
-import { sendPhoneSimOtp, verifyPhoneSimOtp } from "@/lib/messaging/phone-sim-otp";
+import { getMsg91Status, verifyMsg91SmsOtp } from "@/lib/messaging/msg91";
+import {
+  sendAutomatedPhoneOtp,
+  verifyPhoneSimOtp,
+} from "@/lib/messaging/phone-sim-otp";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
@@ -91,32 +94,17 @@ export async function POST(request: Request) {
       );
     }
 
-    if (getMsg91Status().smsOtpConfigured) {
-      const smsRes = await sendMsg91SmsOtp({
-        phoneE164: parsed.data.phone,
-        otpLength: 6,
-        otpExpiryMinutes: 10,
-      });
-      if (!smsRes.ok) {
-        return NextResponse.json({ error: smsRes.message }, { status: 400 });
-      }
-      return NextResponse.json({
-        ok: true,
-        message: `6-digit login OTP sent to ${parsed.data.phone} via MSG91.`,
-      });
-    }
-
-    const simRes = await sendPhoneSimOtp({
+    const autoRes = await sendAutomatedPhoneOtp({
       purpose: "login",
       phoneE164: parsed.data.phone,
     });
-    if (!simRes.ok) {
-      return NextResponse.json({ error: simRes.message }, { status: 400 });
+    if (!autoRes.ok) {
+      return NextResponse.json({ error: autoRes.message }, { status: 503 });
     }
     return NextResponse.json({
       ok: true,
-      mode: simRes.mode,
-      message: simRes.message,
+      channels: autoRes.channels,
+      message: autoRes.message,
     });
   }
 
@@ -148,16 +136,17 @@ export async function POST(request: Request) {
       );
     }
 
-    const verifyRes = getMsg91Status().smsOtpConfigured
-      ? await verifyMsg91SmsOtp({
-          phoneE164: parsed.data.phone,
-          otp: parsed.data.otp,
-        })
-      : await verifyPhoneSimOtp({
-          purpose: "login",
-          phoneE164: parsed.data.phone,
-          otp: parsed.data.otp,
-        });
+    let verifyRes = await verifyPhoneSimOtp({
+      purpose: "login",
+      phoneE164: parsed.data.phone,
+      otp: parsed.data.otp,
+    });
+    if (!verifyRes.ok && getMsg91Status().smsOtpConfigured) {
+      verifyRes = await verifyMsg91SmsOtp({
+        phoneE164: parsed.data.phone,
+        otp: parsed.data.otp,
+      });
+    }
 
     if (!verifyRes.ok) {
       return NextResponse.json({ error: verifyRes.message }, { status: 400 });

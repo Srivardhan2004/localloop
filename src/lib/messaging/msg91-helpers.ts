@@ -2,6 +2,7 @@ export interface Msg91StatusSummary {
   hasAuthKey: boolean;
   smsOtpConfigured: boolean;
   phoneSimGatewayConfigured: boolean;
+  whatsappOtpConfigured: boolean;
   smsOtpReady: boolean;
   emailOtpConfigured: boolean;
   smsCampaignConfigured: boolean;
@@ -18,7 +19,18 @@ export function getMsg91Status(): Msg91StatusSummary {
       Boolean(process.env.SMS_GATEWAY_PASSWORD?.trim())) ||
     (Boolean(process.env.SMS_GATEWAY_URL?.trim()) &&
       Boolean(process.env.SMS_GATEWAY_TOKEN?.trim()));
-  const smsOtpReady = smsOtpConfigured || phoneSimGatewayConfigured;
+  const whatsappOtpConfigured =
+    Boolean(process.env.WHATSAPP_GATEWAY_URL?.trim()) ||
+    (Boolean(process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim()) &&
+      Boolean(process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim())) ||
+    (hasAuthKey &&
+      Boolean(process.env.MSG91_WHATSAPP_NUMBER?.trim()) &&
+      Boolean(
+        process.env.MSG91_WHATSAPP_OTP_TEMPLATE_NAME?.trim() ||
+          process.env.MSG91_WHATSAPP_TEMPLATE_NAME?.trim()
+      ));
+  const smsOtpReady =
+    smsOtpConfigured || phoneSimGatewayConfigured || whatsappOtpConfigured;
   const emailOtpConfigured =
     hasAuthKey && Boolean(process.env.MSG91_EMAIL_DOMAIN?.trim());
   const smsCampaignConfigured =
@@ -38,6 +50,7 @@ export function getMsg91Status(): Msg91StatusSummary {
     hasAuthKey,
     smsOtpConfigured,
     phoneSimGatewayConfigured,
+    whatsappOtpConfigured,
     smsOtpReady,
     emailOtpConfigured,
     smsCampaignConfigured,

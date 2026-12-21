@@ -158,7 +158,7 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
           }}
         >
           <Smartphone className="h-3.5 w-3.5" />
-          Mobile OTP (Free SIM)
+          SMS / WhatsApp OTP
         </Button>
       </div>
 
@@ -266,7 +266,8 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
               </Button>
             </div>
             <p className="text-[11px] text-slate-500">
-              Sends 6-digit OTP via owner mobile SIM (+91 8919655002) or MSG91.
+              Automatically sends a 6-digit OTP via SMS &amp; WhatsApp directly
+              to your mobile number.
             </p>
           </div>
 

@@ -8,6 +8,7 @@ import {
 import {
   getPhoneSimGatewayConfig,
   sendPhoneSimTextMessage,
+  sendWhatsAppGatewayTextMessage,
 } from "./phone-sim-otp";
 
 export { getMsg91Status, toMsg91Mobile, type Msg91StatusSummary };
@@ -41,6 +42,7 @@ export async function sendMsg91SmsOtp(params: {
   phoneE164: string;
   otpLength?: number;
   otpExpiryMinutes?: number;
+  otp?: string;
 }): Promise<Msg91ApiResult> {
   const authkey = process.env.MSG91_AUTH_KEY?.trim();
   const templateId = process.env.MSG91_OTP_TEMPLATE_ID?.trim();
@@ -58,6 +60,9 @@ export async function sendMsg91SmsOtp(params: {
   url.searchParams.set("mobile", mobile);
   url.searchParams.set("otp_length", String(params.otpLength ?? 6));
   url.searchParams.set("otp_expiry", String(params.otpExpiryMinutes ?? 10));
+  if (params.otp) {
+    url.searchParams.set("otp", params.otp);
+  }
 
   const res = await fetch(url.toString(), {
     method: "POST",
@@ -529,24 +534,43 @@ export async function sendTransactionalReceiptMessage(params: {
   const summaryText = `Bill ${params.billNumber} at ${params.businessName}: Paid ${amountLabel} via ${params.paymentMethod.toUpperCase()}${savingsSuffix}. Receipt: ${params.receiptUrl}`;
 
   if (!authkey) {
-    if (getPhoneSimGatewayConfig().isConfigured) {
-      const simRes = await sendPhoneSimTextMessage({
-        phoneE164: params.phoneE164,
-        messageText: summaryText,
-      });
-      if (simRes.ok) {
-        return {
-          sent: true,
-          channel: "sms",
-          statusNote: `Customer Inbox + ${simRes.note}`,
-        };
-      }
+    const [simRes, waRes] = await Promise.all([
+      getPhoneSimGatewayConfig().isConfigured
+        ? sendPhoneSimTextMessage({
+            phoneE164: params.phoneE164,
+            messageText: summaryText,
+          })
+        : Promise.resolve({ ok: false, note: "" }),
+      process.env.WHATSAPP_GATEWAY_URL?.trim()
+        ? sendWhatsAppGatewayTextMessage({
+            phoneE164: params.phoneE164,
+            messageText: summaryText,
+          })
+        : Promise.resolve({ ok: false, note: "" }),
+    ]);
+
+    if (simRes.ok || waRes.ok) {
+      const channel: TransactionalReceiptResult["channel"] =
+        simRes.ok && waRes.ok
+          ? "whatsapp+sms"
+          : waRes.ok
+            ? "whatsapp"
+            : "sms";
+      const notes = [simRes.ok ? simRes.note : "", waRes.ok ? waRes.note : ""].filter(
+        Boolean
+      );
+      return {
+        sent: true,
+        channel,
+        statusNote: `Customer Inbox + ${notes.join(" · ")}`,
+      };
     }
+
     return {
       sent: false,
       channel: "inbox_only",
       statusNote:
-        "Delivered to Customer Inbox (connect SMSGate or MSG91 keys for automatic phone receipt SMS)",
+        "Delivered to Customer Inbox (connect SMSGate / WhatsApp Gateway or MSG91 keys for automatic phone receipt)",
     };
   }
 
@@ -658,7 +682,7 @@ export async function sendTransactionalReceiptMessage(params: {
     }
   }
 
-  if (!whatsappSent && !smsSent && getPhoneSimGatewayConfig().isConfigured) {
+  if (!smsSent && getPhoneSimGatewayConfig().isConfigured) {
     const simRes = await sendPhoneSimTextMessage({
       phoneE164: params.phoneE164,
       messageText: summaryText,
@@ -666,6 +690,17 @@ export async function sendTransactionalReceiptMessage(params: {
     if (simRes.ok) {
       smsSent = true;
       notes.push(simRes.note);
+    }
+  }
+
+  if (!whatsappSent && process.env.WHATSAPP_GATEWAY_URL?.trim()) {
+    const waRes = await sendWhatsAppGatewayTextMessage({
+      phoneE164: params.phoneE164,
+      messageText: summaryText,
+    });
+    if (waRes.ok) {
+      whatsappSent = true;
+      notes.push(waRes.note);
     }
   }
 

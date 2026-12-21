@@ -1,37 +1,52 @@
 import crypto from "node:crypto";
 import { EXCLUSIVE_SUPER_ADMIN_PHONE } from "@/lib/auth/super-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { toMsg91Mobile } from "./msg91-helpers";
 import {
   buildPhoneSimOtpText,
   buildPhoneSimStorageKey,
   getPhoneSimGatewayConfig,
+  getWhatsAppOtpGatewayConfig,
   hashPhoneSimOtp,
   type PhoneSimGatewayConfig,
   type SimOtpPurpose,
+  type WhatsAppOtpGatewayConfig,
 } from "./phone-sim-otp-helpers";
 
 export {
   buildPhoneSimOtpText,
   buildPhoneSimStorageKey,
   getPhoneSimGatewayConfig,
+  getWhatsAppOtpGatewayConfig,
   hashPhoneSimOtp,
   type PhoneSimGatewayConfig,
   type SimOtpPurpose,
+  type WhatsAppOtpGatewayConfig,
 };
 
-export interface SimOtpOutboxItem {
-  id: string;
-  purpose: SimOtpPurpose;
-  phoneE164: string;
-  otp: string;
-  messageText: string;
-  status: "queued" | "auto_sent" | "manual_sent";
-  gatewayNote: string;
-  createdAt: string;
-  expiresAt: string;
+export interface AutomatedOtpChannelResult {
+  smsSent: boolean;
+  whatsappSent: boolean;
+  smsNote: string;
+  whatsappNote: string;
 }
 
-const OUTBOX_KEY = "admin_sim_otp_outbox";
+export interface AutomatedOtpDispatchLog {
+  id: string;
+  purpose: SimOtpPurpose;
+  maskedPhone: string;
+  smsSent: boolean;
+  whatsappSent: boolean;
+  statusNote: string;
+  createdAt: string;
+}
+
+const DISPATCH_LOG_KEY = "auto_otp_dispatch_log";
+
+function maskPhoneForAudit(phoneE164: string): string {
+  if (phoneE164.length < 6) return "***";
+  return `${phoneE164.slice(0, 4)}****${phoneE164.slice(-4)}`;
+}
 
 async function pushToPhoneGateway(params: {
   phoneE164: string;
@@ -41,7 +56,7 @@ async function pushToPhoneGateway(params: {
   if (!cfg.isConfigured) {
     return {
       ok: false,
-      note: "Queued in Super Admin SIM (8919655002) Outbox",
+      note: "Phone SIM SMS gateway not configured",
     };
   }
 
@@ -62,12 +77,12 @@ async function pushToPhoneGateway(params: {
       if (!res.ok) {
         return {
           ok: false,
-          note: `Traccar phone gateway returned HTTP ${res.status}`,
+          note: `Traccar SMS gateway returned HTTP ${res.status}`,
         };
       }
       return {
         ok: true,
-        note: `Auto-sent via Phone SIM (${EXCLUSIVE_SUPER_ADMIN_PHONE})`,
+        note: `SMS sent via ${EXCLUSIVE_SUPER_ADMIN_PHONE}`,
       };
     }
 
@@ -103,19 +118,236 @@ async function pushToPhoneGateway(params: {
     if (!res.ok) {
       return {
         ok: false,
-        note: `Android SMS Gateway returned HTTP ${res.status}`,
+        note: `SMSGate returned HTTP ${res.status}`,
       };
     }
 
     return {
       ok: true,
-      note: `Auto-sent via Phone SIM (${EXCLUSIVE_SUPER_ADMIN_PHONE})`,
+      note: `SMS sent automatically via ${EXCLUSIVE_SUPER_ADMIN_PHONE}`,
     };
   } catch {
     return {
       ok: false,
-      note: "Phone SMS gateway unreachable; queued in Super Admin Outbox",
+      note: "Phone SMS gateway unreachable",
     };
+  }
+}
+
+async function dispatchMsg91OtpWithCode(params: {
+  phoneE164: string;
+  otp: string;
+}): Promise<{ ok: boolean; note: string }> {
+  const authkey = process.env.MSG91_AUTH_KEY?.trim();
+  const templateId = process.env.MSG91_OTP_TEMPLATE_ID?.trim();
+  if (!authkey || !templateId) {
+    return { ok: false, note: "MSG91 SMS OTP not configured" };
+  }
+
+  try {
+    const url = new URL("https://control.msg91.com/api/v5/otp");
+    url.searchParams.set("template_id", templateId);
+    url.searchParams.set("mobile", toMsg91Mobile(params.phoneE164));
+    url.searchParams.set("otp_length", "6");
+    url.searchParams.set("otp_expiry", "10");
+    url.searchParams.set("otp", params.otp);
+
+    const res = await fetch(url.toString(), {
+      method: "POST",
+      headers: {
+        authkey,
+        accept: "application/json",
+        "content-type": "application/json",
+      },
+    });
+    const payload = (await res.json().catch(() => ({}))) as {
+      type?: string;
+      message?: string;
+    };
+    if (!res.ok || payload.type === "error") {
+      return {
+        ok: false,
+        note: payload.message || `MSG91 SMS returned HTTP ${res.status}`,
+      };
+    }
+    return { ok: true, note: "SMS sent automatically via MSG91" };
+  } catch {
+    return { ok: false, note: "MSG91 SMS gateway unreachable" };
+  }
+}
+
+export async function dispatchAutomatedWhatsAppOtp(params: {
+  phoneE164: string;
+  otp: string;
+  messageText: string;
+}): Promise<{ ok: boolean; note: string }> {
+  const cfg = getWhatsAppOtpGatewayConfig();
+  if (!cfg.isConfigured) {
+    return { ok: false, note: "WhatsApp gateway not configured" };
+  }
+
+  const mobile = toMsg91Mobile(params.phoneE164);
+
+  try {
+    if (cfg.provider === "webhook") {
+      const url = process.env.WHATSAPP_GATEWAY_URL?.trim() ?? "";
+      const token = process.env.WHATSAPP_GATEWAY_TOKEN?.trim();
+      const session = process.env.WHATSAPP_GATEWAY_SESSION?.trim() || "default";
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+        headers["X-Api-Key"] = token;
+      }
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          phone: mobile,
+          phoneE164: params.phoneE164,
+          number: mobile,
+          chatId: `${mobile}@c.us`,
+          session,
+          otp: params.otp,
+          text: params.messageText,
+          message: params.messageText,
+        }),
+      });
+      if (!res.ok) {
+        return {
+          ok: false,
+          note: `WhatsApp gateway returned HTTP ${res.status}`,
+        };
+      }
+      return { ok: true, note: "WhatsApp OTP sent automatically via Gateway" };
+    }
+
+    if (cfg.provider === "meta_cloud") {
+      const token = process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() ?? "";
+      const phoneNumberId =
+        process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim() ?? "";
+      const templateName = process.env.WHATSAPP_OTP_TEMPLATE_NAME?.trim();
+      const langCode = process.env.WHATSAPP_OTP_LANG?.trim() || "en_US";
+
+      const payload = templateName
+        ? {
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: mobile,
+            type: "template",
+            template: {
+              name: templateName,
+              language: { code: langCode },
+              components: [
+                {
+                  type: "body",
+                  parameters: [{ type: "text", text: params.otp }],
+                },
+                {
+                  type: "button",
+                  sub_type: "url",
+                  index: "0",
+                  parameters: [{ type: "text", text: params.otp }],
+                },
+              ],
+            },
+          }
+        : {
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: mobile,
+            type: "text",
+            text: { body: params.messageText },
+          };
+
+      const res = await fetch(
+        `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as {
+          error?: { message?: string };
+        };
+        return {
+          ok: false,
+          note:
+            errJson.error?.message ||
+            `Meta WhatsApp Cloud API returned HTTP ${res.status}`,
+        };
+      }
+      return {
+        ok: true,
+        note: "WhatsApp OTP sent automatically via Meta Cloud API",
+      };
+    }
+
+    const authkey = process.env.MSG91_AUTH_KEY?.trim() ?? "";
+    const integratedNumber = process.env.MSG91_WHATSAPP_NUMBER?.trim() ?? "";
+    const templateName =
+      process.env.MSG91_WHATSAPP_OTP_TEMPLATE_NAME?.trim() ||
+      process.env.MSG91_WHATSAPP_TEMPLATE_NAME?.trim() ||
+      "";
+
+    const waRes = await fetch(
+      "https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/",
+      {
+        method: "POST",
+        headers: {
+          authkey,
+          accept: "application/json",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          integrated_number: integratedNumber,
+          content_type: "template",
+          payload: {
+            messaging_product: "whatsapp",
+            type: "template",
+            template: {
+              name: templateName,
+              language: {
+                code: process.env.MSG91_WHATSAPP_LANG?.trim() || "en",
+                policy: "deterministic",
+              },
+              ...(process.env.MSG91_WHATSAPP_NAMESPACE?.trim()
+                ? { namespace: process.env.MSG91_WHATSAPP_NAMESPACE.trim() }
+                : {}),
+              to_and_components: [
+                {
+                  to: [mobile],
+                  components: {
+                    body_1: { type: "text", value: params.otp },
+                  },
+                },
+              ],
+            },
+          },
+        }),
+      }
+    );
+
+    const waPayload = (await waRes.json().catch(() => ({}))) as {
+      type?: string;
+      message?: string;
+    };
+    if (!waRes.ok || waPayload.type === "error") {
+      return {
+        ok: false,
+        note: waPayload.message || `MSG91 WhatsApp returned HTTP ${waRes.status}`,
+      };
+    }
+    return { ok: true, note: "WhatsApp OTP sent automatically via MSG91" };
+  } catch {
+    return { ok: false, note: "WhatsApp gateway unreachable" };
   }
 }
 
@@ -126,76 +358,96 @@ export async function sendPhoneSimTextMessage(params: {
   return pushToPhoneGateway(params);
 }
 
-async function appendOutboxEntry(entry: SimOtpOutboxItem): Promise<void> {
+export async function sendWhatsAppGatewayTextMessage(params: {
+  phoneE164: string;
+  messageText: string;
+}): Promise<{ ok: boolean; note: string }> {
+  const url = process.env.WHATSAPP_GATEWAY_URL?.trim();
+  if (!url) {
+    return { ok: false, note: "WhatsApp gateway URL not configured" };
+  }
+  const token = process.env.WHATSAPP_GATEWAY_TOKEN?.trim();
+  const session = process.env.WHATSAPP_GATEWAY_SESSION?.trim() || "default";
+  const mobile = toMsg91Mobile(params.phoneE164);
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+    headers["X-Api-Key"] = token;
+  }
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        phone: mobile,
+        phoneE164: params.phoneE164,
+        number: mobile,
+        chatId: `${mobile}@c.us`,
+        session,
+        text: params.messageText,
+        message: params.messageText,
+      }),
+    });
+    if (!res.ok) {
+      return { ok: false, note: `WhatsApp gateway HTTP ${res.status}` };
+    }
+    return { ok: true, note: "WhatsApp sent automatically via Gateway" };
+  } catch {
+    return { ok: false, note: "WhatsApp gateway unreachable" };
+  }
+}
+
+async function appendDispatchAudit(entry: AutomatedOtpDispatchLog): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const { data: row } = await admin
+      .from("platform_settings")
+      .select("value")
+      .eq("key", DISPATCH_LOG_KEY)
+      .maybeSingle();
+
+    const existing = Array.isArray(row?.value)
+      ? (row.value as AutomatedOtpDispatchLog[])
+      : [];
+
+    await admin.from("platform_settings").upsert({
+      key: DISPATCH_LOG_KEY,
+      value: [entry, ...existing].slice(0, 15),
+      updated_at: new Date().toISOString(),
+    });
+  } catch {
+    // Non-blocking audit log
+  }
+}
+
+export async function listAutomatedOtpLogs(): Promise<
+  AutomatedOtpDispatchLog[]
+> {
   const admin = createAdminClient();
   const { data: row } = await admin
     .from("platform_settings")
     .select("value")
-    .eq("key", OUTBOX_KEY)
+    .eq("key", DISPATCH_LOG_KEY)
     .maybeSingle();
 
-  const existing = Array.isArray(row?.value)
-    ? (row.value as SimOtpOutboxItem[])
+  return Array.isArray(row?.value)
+    ? (row.value as AutomatedOtpDispatchLog[]).slice(0, 15)
     : [];
-  const nowMs = Date.now();
-  const fresh = existing
-    .filter((item) => new Date(item.expiresAt).getTime() > nowMs)
-    .slice(0, 19);
-
-  await admin.from("platform_settings").upsert({
-    key: OUTBOX_KEY,
-    value: [entry, ...fresh],
-    updated_at: new Date().toISOString(),
-  });
-}
-
-export async function listSimOtpOutbox(): Promise<SimOtpOutboxItem[]> {
-  const admin = createAdminClient();
-  const { data: row } = await admin
-    .from("platform_settings")
-    .select("value")
-    .eq("key", OUTBOX_KEY)
-    .maybeSingle();
-
-  const list = Array.isArray(row?.value)
-    ? (row.value as SimOtpOutboxItem[])
-    : [];
-  const nowMs = Date.now();
-  return list.filter((item) => new Date(item.expiresAt).getTime() > nowMs);
-}
-
-export async function updateSimOtpOutboxItem(params: {
-  id: string;
-  action: "mark_sent" | "delete";
-}): Promise<SimOtpOutboxItem[]> {
-  const admin = createAdminClient();
-  const current = await listSimOtpOutbox();
-  const next =
-    params.action === "delete"
-      ? current.filter((i) => i.id !== params.id)
-      : current.map((i) =>
-          i.id === params.id ? { ...i, status: "manual_sent" as const } : i
-        );
-
-  await admin.from("platform_settings").upsert({
-    key: OUTBOX_KEY,
-    value: next,
-    updated_at: new Date().toISOString(),
-  });
-  return next;
 }
 
 /**
- * Generates a real 6-digit OTP challenge, hashes it into Supabase,
- * dispatches via owner's Phone SIM gateway (+918919655002) if connected,
- * and records an outbox entry on /admin for 1-tap phone dispatch.
+ * Fully automatic dual-channel OTP dispatcher (zero manual admin approval):
+ * Generates 1 cryptographically random 6-digit OTP, stores its HMAC-SHA256
+ * hash in Supabase, and immediately fires BOTH SMS + WhatsApp in parallel.
  */
-export async function sendPhoneSimOtp(params: {
+export async function sendAutomatedPhoneOtp(params: {
   purpose: SimOtpPurpose;
   phoneE164: string;
 }): Promise<{
   ok: boolean;
-  mode: "phone_sim_auto" | "phone_sim_outbox";
+  channels: AutomatedOtpChannelResult;
   message: string;
 }> {
   const otp = String(crypto.randomInt(100000, 1000000));
@@ -218,40 +470,73 @@ export async function sendPhoneSimOtp(params: {
   if (storeErr) {
     return {
       ok: false,
-      mode: "phone_sim_outbox",
-      message: "Could not store OTP challenge.",
+      channels: {
+        smsSent: false,
+        whatsappSent: false,
+        smsNote: "Storage failure",
+        whatsappNote: "Skipped",
+      },
+      message: "Could not initialize OTP challenge. Please try again.",
     };
   }
 
-  const pushRes = await pushToPhoneGateway({
-    phoneE164: params.phoneE164,
-    messageText,
-  });
+  const smsPromise = (async () => {
+    const simCfg = getPhoneSimGatewayConfig();
+    if (simCfg.isConfigured) {
+      const simRes = await pushToPhoneGateway({
+        phoneE164: params.phoneE164,
+        messageText,
+      });
+      if (simRes.ok) return simRes;
+    }
+    return dispatchMsg91OtpWithCode({ phoneE164: params.phoneE164, otp });
+  })();
 
-  await appendOutboxEntry({
-    id: crypto.randomUUID(),
-    purpose: params.purpose,
+  const whatsappPromise = dispatchAutomatedWhatsAppOtp({
     phoneE164: params.phoneE164,
     otp,
     messageText,
-    status: pushRes.ok ? "auto_sent" : "queued",
-    gatewayNote: pushRes.note,
-    createdAt: nowIso,
-    expiresAt,
   });
 
-  if (pushRes.ok) {
+  const [smsRes, waRes] = await Promise.all([smsPromise, whatsappPromise]);
+  const channels: AutomatedOtpChannelResult = {
+    smsSent: smsRes.ok,
+    whatsappSent: waRes.ok,
+    smsNote: smsRes.note,
+    whatsappNote: waRes.note,
+  };
+
+  const sentParts: string[] = [];
+  if (smsRes.ok) sentParts.push("SMS");
+  if (waRes.ok) sentParts.push("WhatsApp");
+
+  const statusNote =
+    sentParts.length > 0
+      ? `Auto-sent via ${sentParts.join(" & ")}`
+      : `${smsRes.note} · ${waRes.note}`;
+
+  await appendDispatchAudit({
+    id: crypto.randomUUID(),
+    purpose: params.purpose,
+    maskedPhone: maskPhoneForAudit(params.phoneE164),
+    smsSent: smsRes.ok,
+    whatsappSent: waRes.ok,
+    statusNote,
+    createdAt: nowIso,
+  });
+
+  if (sentParts.length === 0) {
     return {
-      ok: true,
-      mode: "phone_sim_auto",
-      message: `6-digit SMS OTP sent automatically via owner mobile ${EXCLUSIVE_SUPER_ADMIN_PHONE} to ${params.phoneE164}.`,
+      ok: false,
+      channels,
+      message: `Automatic OTP dispatch is not ready yet (${statusNote}). Please check SMSGate/WhatsApp gateway env vars.`,
     };
   }
 
   return {
     ok: true,
-    mode: "phone_sim_outbox",
-    message: `6-digit OTP generated for ${params.phoneE164}. Check your Super Admin SIM Outbox (/admin) to tap & send from ${EXCLUSIVE_SUPER_ADMIN_PHONE} (or connect sms-gate.app for automatic SMS).`,
+    channels,
+    message: `6-digit verification OTP sent automatically via ${sentParts.join(" & ")} to ${params.phoneE164}.`,
   };
 }
 
@@ -275,7 +560,7 @@ export async function verifyPhoneSimOtp(params: {
   if (!record?.otpHash || !record.expiresAt) {
     return {
       ok: false,
-      message: "No active 6-digit SMS OTP found. Request a new code.",
+      message: "No active 6-digit OTP found. Request a new code.",
     };
   }
 
@@ -283,7 +568,7 @@ export async function verifyPhoneSimOtp(params: {
     await admin.from("platform_settings").delete().eq("key", storageKey);
     return {
       ok: false,
-      message: "6-digit SMS OTP has expired. Request a new code.",
+      message: "6-digit OTP has expired. Request a new code.",
     };
   }
 
@@ -316,25 +601,9 @@ export async function verifyPhoneSimOtp(params: {
         updated_at: new Date().toISOString(),
       })
       .eq("key", storageKey);
-    return { ok: false, message: "Invalid 6-digit SMS OTP." };
+    return { ok: false, message: "Invalid 6-digit OTP." };
   }
 
   await admin.from("platform_settings").delete().eq("key", storageKey);
-
-  // Clean completed OTP from outbox asynchronously
-  try {
-    const outbox = await listSimOtpOutbox();
-    const cleaned = outbox.filter(
-      (i) => !(i.phoneE164 === params.phoneE164 && i.purpose === params.purpose)
-    );
-    await admin.from("platform_settings").upsert({
-      key: OUTBOX_KEY,
-      value: cleaned,
-      updated_at: new Date().toISOString(),
-    });
-  } catch {
-    // Non-blocking cleanup
-  }
-
   return { ok: true, message: "Mobile OTP verified." };
 }

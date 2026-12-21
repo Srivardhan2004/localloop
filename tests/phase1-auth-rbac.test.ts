@@ -12,6 +12,7 @@ import {
   buildPhoneSimOtpText,
   buildPhoneSimStorageKey,
   getPhoneSimGatewayConfig,
+  getWhatsAppOtpGatewayConfig,
   hashPhoneSimOtp,
 } from "../src/lib/messaging/phone-sim-otp-helpers.ts";
 import {
@@ -222,5 +223,11 @@ describe("Phase 1: Registration & login input validation", () => {
     const msg = buildPhoneSimOtpText({ purpose: "login", otp: "482910" });
     assert.match(msg, /482910/);
     assert.match(msg, /login/i);
+
+    const waGw = getWhatsAppOtpGatewayConfig();
+    assert.equal(typeof waGw.isConfigured, "boolean");
+    assert.ok(
+      ["webhook", "meta_cloud", "msg91", "unconfigured"].includes(waGw.provider)
+    );
   });
 });

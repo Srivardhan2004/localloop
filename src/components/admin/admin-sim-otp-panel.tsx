@@ -1,58 +1,44 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Check,
-  MessageCircle,
-  RefreshCw,
-  Send,
-  Smartphone,
-  Trash2,
-} from "lucide-react";
+import { MessageCircle, RefreshCw, Smartphone } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import type {
+  AutomatedOtpDispatchLog,
   PhoneSimGatewayConfig,
-  SimOtpOutboxItem,
+  WhatsAppOtpGatewayConfig,
 } from "@/lib/messaging/phone-sim-otp";
 
 export function AdminSimOtpPanel({
   initialGateway,
-  initialItems,
+  initialWhatsappGateway,
+  initialLogs,
 }: {
   initialGateway: PhoneSimGatewayConfig;
-  initialItems: SimOtpOutboxItem[];
+  initialWhatsappGateway: WhatsAppOtpGatewayConfig;
+  initialLogs: AutomatedOtpDispatchLog[];
 }) {
   const [gateway, setGateway] = useState(initialGateway);
-  const [items, setItems] = useState(initialItems);
+  const [whatsappGateway, setWhatsappGateway] = useState(
+    initialWhatsappGateway
+  );
+  const [logs, setLogs] = useState(initialLogs);
   const [busy, setBusy] = useState(false);
 
-  async function refreshOutbox() {
+  async function refreshStatus() {
     setBusy(true);
     try {
       const res = await fetch("/api/admin/sim-otp");
       const json = (await res.json()) as {
         gateway?: PhoneSimGatewayConfig;
-        items?: SimOtpOutboxItem[];
+        whatsappGateway?: WhatsAppOtpGatewayConfig;
+        logs?: AutomatedOtpDispatchLog[];
       };
       if (json.gateway) setGateway(json.gateway);
-      if (json.items) setItems(json.items);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleAction(id: string, action: "mark_sent" | "delete") {
-    setBusy(true);
-    try {
-      const res = await fetch("/api/admin/sim-otp", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, action }),
-      });
-      const json = (await res.json()) as { items?: SimOtpOutboxItem[] };
-      if (json.items) setItems(json.items);
+      if (json.whatsappGateway) setWhatsappGateway(json.whatsappGateway);
+      if (json.logs) setLogs(json.logs);
     } finally {
       setBusy(false);
     }
@@ -67,26 +53,32 @@ export function AdminSimOtpPanel({
           </div>
           <div>
             <h2 className="text-base font-bold text-white">
-              Free Phone SIM OTP Gateway ({gateway.senderPhone})
+              Automatic SMS &amp; WhatsApp OTP Gateways
             </h2>
             <p className="text-xs text-[#c9b8df]">
-              Send 6-digit Signup, Login &amp; Password Reset OTPs directly from
-              your own mobile number — ₹0 DLT required.
+              100% automated delivery on signup, login &amp; password reset —
+              zero admin approval required.
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={gateway.isConfigured ? "success" : "warning"}>
             {gateway.isConfigured
-              ? `Auto SMS Active (${gateway.provider})`
-              : "1-Tap Manual SIM Outbox (Connect sms-gate.app for auto)"}
+              ? `SMS Auto-Active (${gateway.provider} · ${gateway.senderPhone})`
+              : "SMS Gateway Not Configured"}
+          </Badge>
+          <Badge variant={whatsappGateway.isConfigured ? "success" : "warning"}>
+            <MessageCircle className="mr-1 h-3 w-3" />
+            {whatsappGateway.isConfigured
+              ? `WhatsApp Auto-Active (${whatsappGateway.label})`
+              : "WhatsApp API Not Configured"}
           </Badge>
           <Button
             type="button"
             size="sm"
             variant="outline"
             disabled={busy}
-            onClick={() => void refreshOutbox()}
+            onClick={() => void refreshStatus()}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />
             Refresh
@@ -95,110 +87,56 @@ export function AdminSimOtpPanel({
       </CardHeader>
 
       <CardContent className="space-y-3 text-xs">
-        {!gateway.isConfigured && (
+        {!whatsappGateway.isConfigured && (
           <div className="rounded-xl border border-pink-500/25 bg-[#120420] p-3 text-[#dfd2f2]">
             <p className="font-semibold text-white">
-              Want automatic hands-free SMS from {gateway.senderPhone}?
+              Connect automatic WhatsApp OTP delivery (optional alongside SMS):
             </p>
             <p className="mt-1 text-[11px] text-[#b198d4]">
-              Install the free open-source <strong>SMSGate</strong> Android app
-              (<code>sms-gate.app</code>) on phone <strong>8919655002</strong>,
-              enable Cloud Server, and add{" "}
-              <code>SMS_GATEWAY_USERNAME</code> +{" "}
-              <code>SMS_GATEWAY_PASSWORD</code> in Vercel Environment Variables.
-              Until then, tap <strong>Send SMS</strong> or{" "}
-              <strong>Send WhatsApp</strong> below anytime an OTP arrives!
+              Add either <strong>Meta WhatsApp Cloud API</strong> (
+              <code>WHATSAPP_CLOUD_ACCESS_TOKEN</code> +{" "}
+              <code>WHATSAPP_CLOUD_PHONE_NUMBER_ID</code>),{" "}
+              <strong>MSG91 WhatsApp</strong> (
+              <code>MSG91_WHATSAPP_NUMBER</code> +{" "}
+              <code>MSG91_WHATSAPP_OTP_TEMPLATE_NAME</code>), or a self-hosted{" "}
+              <strong>WhatsApp Gateway Webhook</strong> (
+              <code>WHATSAPP_GATEWAY_URL</code>) in Vercel Environment
+              Variables so every OTP sends on both SMS &amp; WhatsApp
+              simultaneously.
             </p>
           </div>
         )}
 
-        {items.length === 0 ? (
+        {logs.length === 0 ? (
           <p className="rounded-xl border border-dashed border-pink-500/25 p-4 text-center text-[#b198d4]">
-            No active OTP requests in the queue right now.
+            No automated OTP dispatches recorded yet. Every user OTP fires
+            automatically without waiting for Super Admin action.
           </p>
         ) : (
           <div className="space-y-2">
-            {items.map((item) => {
-              const digits = item.phoneE164.replace(/\D/g, "");
-              const smsHref = `sms:${item.phoneE164}?body=${encodeURIComponent(item.messageText)}`;
-              const waHref = `https://wa.me/${digits}?text=${encodeURIComponent(item.messageText)}`;
-              return (
-                <div
-                  key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pink-500/25 bg-[#120420] p-3"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-white">
-                        {item.phoneE164}
-                      </span>
-                      <Badge variant="info">{item.purpose.toUpperCase()}</Badge>
-                      <Badge
-                        variant={
-                          item.status === "queued" ? "warning" : "success"
-                        }
-                      >
-                        {item.status === "auto_sent"
-                          ? "Auto-Sent via Phone"
-                          : item.status === "manual_sent"
-                            ? "Dispatched"
-                            : "Ready to Send"}
-                      </Badge>
-                      <span className="rounded bg-pink-500/20 px-2 py-0.5 font-mono text-xs font-bold text-pink-200">
-                        OTP: {item.otp}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#b198d4]">
-                      {item.gatewayNote} · Expires{" "}
-                      {new Date(item.expiresAt).toLocaleTimeString("en-IN")}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <a
-                      href={smsHref}
-                      onClick={() => void handleAction(item.id, "mark_sent")}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-gradient-to-r from-[#8e11ba] to-[#e11d74] px-2.5 text-[11px] font-semibold text-white hover:brightness-110"
-                    >
-                      <Send className="h-3 w-3" />
-                      Send SMS (8919655002)
-                    </a>
-                    <a
-                      href={waHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => void handleAction(item.id, "mark_sent")}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
-                    >
-                      <MessageCircle className="h-3 w-3" />
-                      WhatsApp
-                    </a>
-                    {item.status === "queued" && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => void handleAction(item.id, "mark_sent")}
-                      >
-                        <Check className="h-3 w-3" />
-                        Mark Sent
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => void handleAction(item.id, "delete")}
-                      aria-label="Delete OTP item"
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-rose-400" />
-                    </Button>
-                  </div>
+            {logs.map((log) => (
+              <div
+                key={log.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pink-500/20 bg-[#120420] px-3 py-2.5"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono font-semibold text-white">
+                    {log.maskedPhone}
+                  </span>
+                  <Badge variant="info">{log.purpose.toUpperCase()}</Badge>
+                  <Badge variant={log.smsSent ? "success" : "default"}>
+                    SMS: {log.smsSent ? "Sent" : "Off"}
+                  </Badge>
+                  <Badge variant={log.whatsappSent ? "success" : "default"}>
+                    WhatsApp: {log.whatsappSent ? "Sent" : "Off"}
+                  </Badge>
                 </div>
-              );
-            })}
+                <div className="text-[11px] text-[#b198d4]">
+                  {log.statusNote} ·{" "}
+                  {new Date(log.createdAt).toLocaleTimeString("en-IN")}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </CardContent>

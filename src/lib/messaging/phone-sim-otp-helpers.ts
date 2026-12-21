@@ -4,9 +4,15 @@ export type SimOtpPurpose = "register" | "login" | "reset";
 
 export interface PhoneSimGatewayConfig {
   isConfigured: boolean;
-  provider: "sms-gate" | "traccar" | "outbox";
+  provider: "sms-gate" | "traccar" | "unconfigured";
   url: string;
   senderPhone: string;
+}
+
+export interface WhatsAppOtpGatewayConfig {
+  isConfigured: boolean;
+  provider: "webhook" | "meta_cloud" | "msg91" | "unconfigured";
+  label: string;
 }
 
 const DEFAULT_SENDER_PHONE = "+918919655002";
@@ -38,9 +44,50 @@ export function getPhoneSimGatewayConfig(): PhoneSimGatewayConfig {
 
   return {
     isConfigured: false,
-    provider: "outbox",
+    provider: "unconfigured",
     url: "",
     senderPhone: DEFAULT_SENDER_PHONE,
+  };
+}
+
+export function getWhatsAppOtpGatewayConfig(): WhatsAppOtpGatewayConfig {
+  if (process.env.WHATSAPP_GATEWAY_URL?.trim()) {
+    return {
+      isConfigured: true,
+      provider: "webhook",
+      label: "Automated WhatsApp Gateway",
+    };
+  }
+
+  if (
+    process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() &&
+    process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim()
+  ) {
+    return {
+      isConfigured: true,
+      provider: "meta_cloud",
+      label: "Meta WhatsApp Cloud API",
+    };
+  }
+
+  const msg91Key = process.env.MSG91_AUTH_KEY?.trim();
+  const msg91WaNum = process.env.MSG91_WHATSAPP_NUMBER?.trim();
+  const msg91WaTpl =
+    process.env.MSG91_WHATSAPP_OTP_TEMPLATE_NAME?.trim() ||
+    process.env.MSG91_WHATSAPP_TEMPLATE_NAME?.trim();
+
+  if (msg91Key && msg91WaNum && msg91WaTpl) {
+    return {
+      isConfigured: true,
+      provider: "msg91",
+      label: "MSG91 WhatsApp API",
+    };
+  }
+
+  return {
+    isConfigured: false,
+    provider: "unconfigured",
+    label: "Not configured",
   };
 }
 

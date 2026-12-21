@@ -114,16 +114,17 @@ export async function POST(request: Request) {
   let createdFreshAuthUser = false;
 
   if (data.otpChannel === "sms") {
-    const smsVerify = getMsg91Status().smsOtpConfigured
-      ? await verifyMsg91SmsOtp({
-          phoneE164: data.phone,
-          otp: data.otp,
-        })
-      : await verifyPhoneSimOtp({
-          purpose: "register",
-          phoneE164: data.phone,
-          otp: data.otp,
-        });
+    let smsVerify = await verifyPhoneSimOtp({
+      purpose: "register",
+      phoneE164: data.phone,
+      otp: data.otp,
+    });
+    if (!smsVerify.ok && getMsg91Status().smsOtpConfigured) {
+      smsVerify = await verifyMsg91SmsOtp({
+        phoneE164: data.phone,
+        otp: data.otp,
+      });
+    }
     if (!smsVerify.ok) {
       return NextResponse.json({ error: smsVerify.message }, { status: 400 });
     }

@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
-import {
-  getMsg91Status,
-  sendMsg91EmailOtp,
-  sendMsg91SmsOtp,
-} from "@/lib/messaging/msg91";
-import { sendPhoneSimOtp } from "@/lib/messaging/phone-sim-otp";
+import { getMsg91Status, sendMsg91EmailOtp } from "@/lib/messaging/msg91";
+import { sendAutomatedPhoneOtp } from "@/lib/messaging/phone-sim-otp";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
@@ -93,35 +89,19 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (getMsg91Status().smsOtpConfigured) {
-      const smsRes = await sendMsg91SmsOtp({
-        phoneE164: phone,
-        otpLength: 6,
-        otpExpiryMinutes: 10,
-      });
-      if (!smsRes.ok) {
-        return NextResponse.json({ error: smsRes.message }, { status: 400 });
-      }
-      return NextResponse.json({
-        ok: true,
-        channel: "sms",
-        provider: "msg91",
-        message: `6-digit SMS OTP sent to ${phone} via MSG91.`,
-      });
-    }
 
-    const simRes = await sendPhoneSimOtp({
+    const autoRes = await sendAutomatedPhoneOtp({
       purpose: "register",
       phoneE164: phone,
     });
-    if (!simRes.ok) {
-      return NextResponse.json({ error: simRes.message }, { status: 400 });
+    if (!autoRes.ok) {
+      return NextResponse.json({ error: autoRes.message }, { status: 503 });
     }
     return NextResponse.json({
       ok: true,
       channel: "sms",
-      provider: simRes.mode,
-      message: simRes.message,
+      channels: autoRes.channels,
+      message: autoRes.message,
     });
   }
 
