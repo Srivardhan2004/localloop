@@ -14,7 +14,9 @@ import {
   Receipt,
   RotateCcw,
   Search,
+  Send,
   ShoppingCart,
+  Smartphone,
   Trash2,
 } from "lucide-react";
 import { QrCodeImage } from "@/components/customer/qr-card-svg";
@@ -124,6 +126,8 @@ export function PosPanel({
   const [upiDraft, setUpiDraft] = useState<string>(ownerUpiId ?? "");
   const [savingUpi, setSavingUpi] = useState(false);
   const [upiConfirmed, setUpiConfirmed] = useState(false);
+  const [sendReceiptOnCheckout, setSendReceiptOnCheckout] = useState(true);
+  const [sendingReceiptId, setSendingReceiptId] = useState<string | null>(null);
   const [showLargeQr, setShowLargeQr] = useState(false);
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -423,6 +427,7 @@ export function PosPanel({
           couponCode: couponInfo?.code ?? "",
           redeemRewardId: selectedReward?.id ?? null,
           taxRatePercent: Number(taxRatePercent) || 0,
+          sendReceiptNotification: sendReceiptOnCheckout,
           items: cart.map((c) =>
             c.itemType === "product"
               ? {
@@ -561,6 +566,50 @@ export function PosPanel({
     }
   }
 
+  async function handleSendReceipt(
+    sale: SaleHistoryRow,
+    channels: Array<"sms" | "whatsapp">
+  ) {
+    if (!sale.customer_phone_e164) {
+      setError("Customer mobile number is required to send receipt.");
+      return;
+    }
+    setError(null);
+    setMessage(null);
+    setSendingReceiptId(sale.id);
+    try {
+      const res = await fetch(`/api/sales/${sale.id}/receipt`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channels }),
+      });
+      const json = (await res.json()) as {
+        error?: string;
+        receiptUrl?: string;
+        receiptDelivery?: { statusNote?: string };
+      };
+      if (!res.ok) {
+        setError(json.error ?? "Could not dispatch receipt.");
+        return;
+      }
+      const note = json.receiptDelivery?.statusNote ?? "Receipt dispatched.";
+      setMessage(`Receipt for ${sale.bill_number}: ${note}`);
+      setReceiptSale((prev) =>
+        prev?.id === sale.id
+          ? {
+              ...prev,
+              receipt_url: json.receiptUrl ?? prev.receipt_url,
+              receipt_delivery_note: note,
+            }
+          : prev
+      );
+    } catch {
+      setError("Network error sending receipt.");
+    } finally {
+      setSendingReceiptId(null);
+    }
+  }
+
   const filteredItems = catalogItems.filter((item) => {
     if (!search.trim()) return true;
     const q = search.trim().toLowerCase();
@@ -685,17 +734,43 @@ export function PosPanel({
                 </a>
               )}
               {receiptSale.customer_phone_e164 && (
-                <a
-                  href={`https://wa.me/${receiptSale.customer_phone_e164.replace(/\D/g, "")}?text=${encodeURIComponent(
-                    `Thank you for shopping at ${businessName}!\nBill: ${receiptSale.bill_number}\nTotal Paid: ${formatInr(receiptSale.total_amount)} (${receiptSale.payment_method.toUpperCase()})${receiptSale.discount_amount > 0 ? `\nYou Saved: ${formatInr(receiptSale.discount_amount)}` : ""}${receiptSale.receipt_url ? `\nView Receipt: ${receiptSale.receipt_url}` : ""}`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-500"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  Send WhatsApp Receipt
-                </a>
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={sendingReceiptId === receiptSale.id}
+                    onClick={() => void handleSendReceipt(receiptSale, ["sms"])}
+                  >
+                    <Smartphone className="h-3.5 w-3.5" />
+                    {sendingReceiptId === receiptSale.id
+                      ? "Sending..."
+                      : "Send SMS Receipt"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    disabled={sendingReceiptId === receiptSale.id}
+                    onClick={() =>
+                      void handleSendReceipt(receiptSale, ["sms", "whatsapp"])
+                    }
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    Send SMS + WhatsApp
+                  </Button>
+                  <a
+                    href={`https://wa.me/${receiptSale.customer_phone_e164.replace(/\D/g, "")}?text=${encodeURIComponent(
+                      `Thank you for shopping at ${businessName}!\nBill: ${receiptSale.bill_number}\nTotal Paid: ${formatInr(receiptSale.total_amount)} (${receiptSale.payment_method.toUpperCase()})${receiptSale.discount_amount > 0 ? `\nYou Saved: ${formatInr(receiptSale.discount_amount)}` : ""}${receiptSale.receipt_url ? `\nView Receipt: ${receiptSale.receipt_url}` : ""}`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    WhatsApp App
+                  </a>
+                </>
               )}
               <Button
                 size="sm"
@@ -1406,6 +1481,16 @@ export function PosPanel({
                 </div>
               </div>
 
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={sendReceiptOnCheckout}
+                  onChange={(e) => setSendReceiptOnCheckout(e.target.checked)}
+                />
+                Send SMS &amp; WhatsApp receipt automatically (uncheck to send
+                receipt SMS only when needed)
+              </label>
+
               <Button
                 type="submit"
                 className="w-full"
@@ -1510,8 +1595,19 @@ export function PosPanel({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold">{formatInr(s.total_amount)}</span>
+                  {s.customer_phone_e164 && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={sendingReceiptId === s.id}
+                      onClick={() => void handleSendReceipt(s, ["sms"])}
+                    >
+                      <Smartphone className="h-3 w-3" />
+                      {sendingReceiptId === s.id ? "..." : "SMS"}
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="outline"

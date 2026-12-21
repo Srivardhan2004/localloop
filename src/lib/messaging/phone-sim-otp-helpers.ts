@@ -109,7 +109,7 @@ export function buildPhoneSimOtpText(params: {
       : params.purpose === "reset"
         ? "password reset"
         : "login";
-  return `Your LocalLoop ${label} verification code is ${params.otp} (valid 10 mins). Do not share this code.`;
+  return `LocalLoop ${label} OTP is ${params.otp}. Valid for 10 mins.`;
 }
 
 export function buildPhoneSimStorageKey(

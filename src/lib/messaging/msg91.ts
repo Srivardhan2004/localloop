@@ -523,7 +523,10 @@ export async function sendTransactionalReceiptMessage(params: {
   discountAmount: number;
   paymentMethod: string;
   receiptUrl: string;
+  channels?: { sms?: boolean; whatsapp?: boolean };
 }): Promise<TransactionalReceiptResult> {
+  const sendSms = params.channels?.sms ?? true;
+  const sendWhatsapp = params.channels?.whatsapp ?? true;
   const authkey = process.env.MSG91_AUTH_KEY?.trim();
   const mobile = toMsg91Mobile(params.phoneE164);
   const amountLabel = `₹${params.totalAmount.toLocaleString("en-IN")}`;
@@ -533,18 +536,27 @@ export async function sendTransactionalReceiptMessage(params: {
       : "";
   const summaryText = `Bill ${params.billNumber} at ${params.businessName}: Paid ${amountLabel} via ${params.paymentMethod.toUpperCase()}${savingsSuffix}. Receipt: ${params.receiptUrl}`;
 
+  if (!sendSms && !sendWhatsapp) {
+    return {
+      sent: false,
+      channel: "inbox_only",
+      statusNote: "Saved to Customer Inbox (SMS/WhatsApp skipped — send anytime from Receipt)",
+    };
+  }
+
   if (!authkey) {
     const [simRes, waRes] = await Promise.all([
-      getPhoneSimGatewayConfig().isConfigured
+      sendSms && getPhoneSimGatewayConfig().isConfigured
         ? sendPhoneSimTextMessage({
             phoneE164: params.phoneE164,
             messageText: summaryText,
           })
         : Promise.resolve({ ok: false, note: "" }),
-      process.env.WHATSAPP_GATEWAY_URL?.trim() ||
-      process.env.WHATSAPP_BRIDGE_SECRET?.trim() ||
-      (process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() &&
-        process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim())
+      sendWhatsapp &&
+      (process.env.WHATSAPP_GATEWAY_URL?.trim() ||
+        process.env.WHATSAPP_BRIDGE_SECRET?.trim() ||
+        (process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() &&
+          process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim()))
         ? sendWhatsAppGatewayTextMessage({
             phoneE164: params.phoneE164,
             messageText: summaryText,
@@ -587,7 +599,7 @@ export async function sendTransactionalReceiptMessage(params: {
     process.env.MSG91_WHATSAPP_RECEIPT_TEMPLATE_NAME?.trim() ||
     process.env.MSG91_WHATSAPP_TEMPLATE_NAME?.trim();
 
-  if (integratedNumber && waTemplateName) {
+  if (sendWhatsapp && integratedNumber && waTemplateName) {
     try {
       const waRes = await fetch(
         "https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/",
@@ -645,7 +657,7 @@ export async function sendTransactionalReceiptMessage(params: {
     process.env.MSG91_SMS_TEMPLATE_ID?.trim();
   const smsSender = process.env.MSG91_SMS_SENDER_ID?.trim();
 
-  if (smsTemplateId && smsSender) {
+  if (sendSms && smsTemplateId && smsSender) {
     try {
       const smsRes = await fetch("https://control.msg91.com/api/v5/flow/", {
         method: "POST",
@@ -685,7 +697,7 @@ export async function sendTransactionalReceiptMessage(params: {
     }
   }
 
-  if (!smsSent && getPhoneSimGatewayConfig().isConfigured) {
+  if (sendSms && !smsSent && getPhoneSimGatewayConfig().isConfigured) {
     const simRes = await sendPhoneSimTextMessage({
       phoneE164: params.phoneE164,
       messageText: summaryText,
@@ -697,6 +709,7 @@ export async function sendTransactionalReceiptMessage(params: {
   }
 
   if (
+    sendWhatsapp &&
     !whatsappSent &&
     (process.env.WHATSAPP_GATEWAY_URL?.trim() ||
       process.env.WHATSAPP_BRIDGE_SECRET?.trim() ||

@@ -220,6 +220,8 @@ async function pushToPhoneGateway(params: {
     const payloadBody: Record<string, unknown> = {
       textMessage: { text: params.messageText },
       phoneNumbers: [params.phoneE164],
+      ttl: 300,
+      withDeliveryReport: true,
     };
     if (deviceId) {
       payloadBody.deviceId = deviceId;

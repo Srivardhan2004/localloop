@@ -44,6 +44,7 @@ export const createSaleSchema = z.object({
   couponCode: z.string().trim().max(24).optional().default(""),
   redeemRewardId: z.string().uuid().optional().nullable(),
   taxRatePercent: z.coerce.number().min(0).max(50).default(0),
+  sendReceiptNotification: z.boolean().optional().default(true),
   notes: z.string().trim().max(250).optional().default(""),
   items: z
     .array(z.discriminatedUnion("itemType", [saleProductLineSchema, saleServiceLineSchema]))

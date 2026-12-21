@@ -682,7 +682,7 @@ export async function POST(request: Request) {
     }
   }
 
-  if (d.customerPhone) {
+  if (d.customerPhone && d.sendReceiptNotification) {
     try {
       receiptDelivery = await sendTransactionalReceiptMessage({
         phoneE164: d.customerPhone,
@@ -697,6 +697,12 @@ export async function POST(request: Request) {
     } catch {
       // Non-blocking fallback
     }
+  } else if (d.customerPhone && !d.sendReceiptNotification) {
+    receiptDelivery = {
+      sent: false,
+      channel: "inbox_only",
+      statusNote: "Customer Inbox only (use Send SMS Receipt anytime when needed)",
+    };
   }
 
   // Record audit log for Super Admin monitoring
