@@ -635,7 +635,7 @@ async function appendDispatchAudit(entry: AutomatedOtpDispatchLog): Promise<void
 
     await admin.from("platform_settings").upsert({
       key: DISPATCH_LOG_KEY,
-      value: [entry, ...existing].slice(0, 15),
+      value: [entry, ...existing].slice(0, 200),
       updated_at: new Date().toISOString(),
     });
   } catch {
@@ -654,7 +654,7 @@ export async function listAutomatedOtpLogs(): Promise<
     .maybeSingle();
 
   return Array.isArray(row?.value)
-    ? (row.value as AutomatedOtpDispatchLog[]).slice(0, 15)
+    ? (row.value as AutomatedOtpDispatchLog[]).slice(0, 200)
     : [];
 }
 

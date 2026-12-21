@@ -136,3 +136,30 @@ export function hashPhoneSimOtp(
     .update(`${purpose}:${phoneE164.trim()}:${otp.trim()}`)
     .digest("hex");
 }
+
+export interface OtpAuditSearchable {
+  purpose: string;
+  maskedPhone: string;
+  smsSent: boolean;
+  whatsappSent: boolean;
+  statusNote: string;
+}
+
+export function filterOtpLogs<T extends OtpAuditSearchable>(
+  logs: T[],
+  query: string,
+  purposeFilter: "all" | SimOtpPurpose = "all"
+): T[] {
+  const q = query.trim().toLowerCase();
+  return logs.filter((item) => {
+    if (purposeFilter !== "all" && item.purpose !== purposeFilter) {
+      return false;
+    }
+    if (!q) return true;
+    const smsText = item.smsSent ? "sms sent" : "sms off";
+    const waText = item.whatsappSent ? "whatsapp sent" : "whatsapp off";
+    const haystack =
+      `${item.maskedPhone} ${item.purpose} ${item.statusNote} ${smsText} ${waText}`.toLowerCase();
+    return haystack.includes(q);
+  });
+}

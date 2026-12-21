@@ -11,6 +11,7 @@ import { isAuthorizedSuperAdminIdentity } from "../src/lib/auth/super-admin.ts";
 import {
   buildPhoneSimOtpText,
   buildPhoneSimStorageKey,
+  filterOtpLogs,
   getPhoneSimGatewayConfig,
   getWhatsAppOtpGatewayConfig,
   hashPhoneSimOtp,
@@ -241,5 +242,19 @@ describe("Phase 1: Registration & login input validation", () => {
         waGw.provider
       )
     );
+
+    const sampleLogs = Array.from({ length: 25 }, (_, i) => ({
+      purpose: i % 2 === 0 ? "login" : "reset",
+      maskedPhone: i === 0 ? "+918****5002" : `+917****12${String(i).padStart(2, "0")}`,
+      smsSent: true,
+      whatsappSent: i !== 1,
+      statusNote:
+        i !== 1 ? "Auto-sent via SMS & WhatsApp" : "Auto-sent via SMS",
+    }));
+    assert.equal(filterOtpLogs(sampleLogs, "", "all").slice(0, 3).length, 3);
+    assert.equal(filterOtpLogs(sampleLogs, "", "all").slice(0, 23).length, 23);
+    assert.equal(filterOtpLogs(sampleLogs, "5002", "all").length, 1);
+    assert.equal(filterOtpLogs(sampleLogs, "", "reset").length, 12);
+    assert.equal(filterOtpLogs(sampleLogs, "whatsapp off", "all").length, 1);
   });
 });

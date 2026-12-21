@@ -1,9 +1,11 @@
+import Link from "next/link";
+import { ArrowRight, MessageCircle, Smartphone } from "lucide-react";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { AdminSimOtpPanel } from "@/components/admin/admin-sim-otp-panel";
 import {
   BusinessApprovalsPanel,
   type AdminBusinessRow,
 } from "@/components/admin/business-approvals-panel";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { SUPER_ADMIN_NAV } from "@/lib/admin/nav";
 import { requireRole } from "@/lib/auth/rbac";
@@ -141,11 +143,46 @@ export default async function SuperAdminDashboardPage() {
         </Card>
       </div>
 
-      <AdminSimOtpPanel
-        initialGateway={simGateway}
-        initialWhatsappGateway={whatsappGateway}
-        initialLogs={otpLogs}
-      />
+      <Card className="mb-6 border-pink-500/35">
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#8e11ba] to-[#e11d74] text-white">
+              <Smartphone className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-white">
+                OTP, SMS &amp; WhatsApp Messaging Console ({otpLogs.length}{" "}
+                recent)
+              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <Badge variant={simGateway.isConfigured ? "success" : "warning"}>
+                  {simGateway.isConfigured
+                    ? `SMS Auto-Active (${simGateway.senderPhone})`
+                    : "SMS Off"}
+                </Badge>
+                <Badge
+                  variant={
+                    whatsappGateway.isConfigured ? "success" : "warning"
+                  }
+                >
+                  <MessageCircle className="mr-1 h-3 w-3" />
+                  {whatsappGateway.isConfigured
+                    ? `WhatsApp Auto-Active`
+                    : "WhatsApp Off"}
+                </Badge>
+              </div>
+            </div>
+          </div>
+
+          <Link
+            href="/admin/otp-logs"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#8e11ba] to-[#e11d74] px-3.5 text-xs font-semibold text-white hover:brightness-110"
+          >
+            Open OTP &amp; Login Logs
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </CardContent>
+      </Card>
 
       <BusinessApprovalsPanel initialBusinesses={businesses} />
     </DashboardShell>

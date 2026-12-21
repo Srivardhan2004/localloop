@@ -1,15 +1,31 @@
 "use client";
 
-import { useState } from "react";
-import { MessageCircle, RefreshCw, Smartphone } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  ChevronDown,
+  ChevronUp,
+  MessageCircle,
+  RefreshCw,
+  Search,
+  Smartphone,
+  X,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  filterOtpLogs,
+  type SimOtpPurpose,
+} from "@/lib/messaging/phone-sim-otp-helpers";
 import type {
   AutomatedOtpDispatchLog,
   PhoneSimGatewayConfig,
   WhatsAppOtpGatewayConfig,
 } from "@/lib/messaging/phone-sim-otp";
+
+const INITIAL_VISIBLE_COUNT = 3;
+const VIEW_MORE_STEP = 20;
 
 export function AdminSimOtpPanel({
   initialGateway,
@@ -26,6 +42,24 @@ export function AdminSimOtpPanel({
   );
   const [logs, setLogs] = useState(initialLogs);
   const [busy, setBusy] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [purposeFilter, setPurposeFilter] = useState<"all" | SimOtpPurpose>(
+    "all"
+  );
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_COUNT);
+
+  const filteredLogs = useMemo(
+    () => filterOtpLogs(logs, searchQuery, purposeFilter),
+    [logs, searchQuery, purposeFilter]
+  );
+
+  const visibleLogs = useMemo(
+    () => filteredLogs.slice(0, visibleCount),
+    [filteredLogs, visibleCount]
+  );
+
+  const remainingCount = Math.max(0, filteredLogs.length - visibleLogs.length);
+  const nextStepCount = Math.min(VIEW_MORE_STEP, remainingCount);
 
   async function refreshStatus() {
     setBusy(true);
@@ -57,7 +91,8 @@ export function AdminSimOtpPanel({
             </h2>
             <p className="text-xs text-[#c9b8df]">
               100% automated delivery on signup, login &amp; password reset —
-              zero admin approval required.
+              showing last {INITIAL_VISIBLE_COUNT} by default (+{VIEW_MORE_STEP}{" "}
+              per load).
             </p>
           </div>
         </div>
@@ -109,14 +144,63 @@ export function AdminSimOtpPanel({
           </div>
         )}
 
-        {logs.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pink-500/20 bg-[#120420] p-2.5">
+          <div className="relative min-w-[220px] flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#b198d4]" />
+            <Input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setVisibleCount(INITIAL_VISIBLE_COUNT);
+              }}
+              placeholder="Search phone (e.g. 5002, 1216), LOGIN/RESET, SMS/WhatsApp..."
+              className="h-8 pl-8 pr-8 text-xs"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setVisibleCount(INITIAL_VISIBLE_COUNT);
+                }}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-2 -translate-y-1/2 text-[#b198d4] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1">
+            {(["all", "login", "register", "reset"] as const).map((tab) => (
+              <Button
+                key={tab}
+                type="button"
+                size="sm"
+                variant={purposeFilter === tab ? "primary" : "outline"}
+                onClick={() => {
+                  setPurposeFilter(tab);
+                  setVisibleCount(INITIAL_VISIBLE_COUNT);
+                }}
+              >
+                {tab === "all"
+                  ? "All"
+                  : tab.charAt(0).toUpperCase() + tab.slice(1)}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        {visibleLogs.length === 0 ? (
           <p className="rounded-xl border border-dashed border-pink-500/25 p-4 text-center text-[#b198d4]">
-            No automated OTP dispatches recorded yet. Every user OTP fires
-            automatically without waiting for Super Admin action.
+            {logs.length === 0
+              ? "No automated OTP dispatches recorded yet. Every user OTP fires automatically without waiting for Super Admin action."
+              : "No matching OTP or login dispatches found for your search."}
           </p>
         ) : (
           <div className="space-y-2">
-            {logs.map((log) => (
+            {visibleLogs.map((log) => (
               <div
                 key={log.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pink-500/20 bg-[#120420] px-3 py-2.5"
@@ -135,10 +219,44 @@ export function AdminSimOtpPanel({
                 </div>
                 <div className="text-[11px] text-[#b198d4]">
                   {log.statusNote} ·{" "}
-                  {new Date(log.createdAt).toLocaleTimeString("en-IN")}
+                  {new Date(log.createdAt).toLocaleString("en-IN")}
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {filteredLogs.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-pink-500/20 pt-2.5">
+            <span className="text-[11px] text-[#b198d4]">
+              Showing {visibleLogs.length} of {filteredLogs.length} dispatches
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {visibleCount > INITIAL_VISIBLE_COUNT && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setVisibleCount(INITIAL_VISIBLE_COUNT)}
+                >
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  Show Last {INITIAL_VISIBLE_COUNT}
+                </Button>
+              )}
+              {remainingCount > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  onClick={() =>
+                    setVisibleCount((prev) => prev + VIEW_MORE_STEP)
+                  }
+                >
+                  <ChevronDown className="h-3.5 w-3.5" />
+                  View More (+{nextStepCount})
+                </Button>
+              )}
+            </div>
           </div>
         )}
       </CardContent>
