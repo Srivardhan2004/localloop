@@ -1,5 +1,10 @@
-const STATIC_CACHE = "localloop-static-v2";
-const STATIC_ASSETS = [
+const STATIC_CACHE = "localloop-static-v4";
+const PAGE_CACHE = "localloop-pages-v4";
+const VALID_CACHES = new Set([STATIC_CACHE, PAGE_CACHE]);
+
+const PRECACHE_ASSETS = [
+  "/offline",
+  "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
@@ -8,7 +13,10 @@ const STATIC_ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => undefined)
+    caches
+      .open(STATIC_CACHE)
+      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .catch(() => undefined)
   );
   self.skipWaiting();
 });
@@ -19,7 +27,9 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== STATIC_CACHE).map((k) => caches.delete(k))
+          keys
+            .filter((k) => !VALID_CACHES.has(k))
+            .map((k) => caches.delete(k))
         )
       )
       .then(() => self.clients.claim())
@@ -33,13 +43,16 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache API calls or authentication endpoints so stock, POS & sessions stay live
+  // Keep API mutations/queries live when online; offline POS relies on localStorage sync queue
   if (url.pathname.startsWith("/api/")) return;
 
-  // Cache-first only for static app icons/images; Network-first for HTML & app bundles so updates arrive immediately
+  // Immutable Next.js static chunks + icons + images: Cache-First for instant offline/online rendering
   if (
+    url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
-    url.pathname.startsWith("/images/")
+    url.pathname.startsWith("/images/") ||
+    url.pathname === "/icon.svg" ||
+    url.pathname === "/manifest.webmanifest"
   ) {
     event.respondWith(
       caches.match(req).then((cached) => {
@@ -56,10 +69,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for navigation & pages so every Vercel deployment updates installed apps automatically
+  // Page navigations & RSC fetches: Network-First with dynamic page cache + /offline fallback
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req).catch(() => caches.match(req).then((r) => r || Response.error()))
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(PAGE_CACHE).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(async () => {
+          const cached = await caches.match(req);
+          if (cached) return cached;
+          const offlinePage = await caches.match("/offline");
+          return offlinePage || Response.error();
+        })
     );
   }
 });

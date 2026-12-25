@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Store } from "lucide-react";
 import { FloatingAiWidget } from "@/components/ai/floating-ai-widget";
 import { Badge } from "@/components/ui/badge";
+import { OnlineStatusBar } from "@/components/pwa/online-status-bar";
+import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { SignOutButton } from "@/components/layout/sign-out-button";
 import { type AppRole, ROLE_LABELS } from "@/lib/auth/roles";
 
@@ -61,22 +63,7 @@ export function DashboardShell({
             </div>
           </div>
 
-          <nav className="space-y-1">
-            {navItems.map((item) => (
-              <Link
-                key={`${item.label}-${item.href}`}
-                href={item.href}
-                className="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-[#dfd2f2] transition hover:bg-gradient-to-r hover:from-fuchsia-600/20 hover:to-pink-600/15 hover:text-white"
-              >
-                <span>{item.label}</span>
-                {item.phaseNote && (
-                  <span className="text-[10px] font-normal text-[#a992ca]">
-                    {item.phaseNote}
-                  </span>
-                )}
-              </Link>
-            ))}
-          </nav>
+          <SidebarNav items={navItems} />
         </div>
 
         <div className="mt-6 space-y-3 border-t border-pink-500/20 pt-4">
@@ -92,11 +79,14 @@ export function DashboardShell({
 
       {/* Main Content */}
       <div className="flex-1">
-        <header className="border-b border-pink-500/20 bg-[#140526]/80 px-6 py-4 backdrop-blur-md">
-          <h1 className="text-xl font-semibold tracking-tight text-white">
-            {title}
-          </h1>
-          <p className="text-sm text-[#c9b8df]">{subtitle}</p>
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-pink-500/20 bg-[#140526]/80 px-6 py-4 backdrop-blur-md">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-white">
+              {title}
+            </h1>
+            <p className="text-sm text-[#c9b8df]">{subtitle}</p>
+          </div>
+          <OnlineStatusBar />
         </header>
         <main className="p-6">{children}</main>
       </div>

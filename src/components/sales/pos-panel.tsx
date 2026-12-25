@@ -26,6 +26,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { SalesProfitSummary } from "@/lib/sales/billing";
 import { buildUpiPaymentUri } from "@/lib/sales/upi";
+import { enqueueOfflineBill } from "@/lib/pwa/offline-sync";
 
 export interface PosSellableItem {
   productId: string;
@@ -412,39 +413,121 @@ export function PosPanel({
     setMessage(null);
     setBusy(true);
 
+    const billPayload = {
+      idempotencyKey,
+      branchId: branchId || null,
+      customerName,
+      customerPhone,
+      paymentMethod,
+      referenceNo,
+      billDiscount: Math.max(0, Number(billDiscount) || 0),
+      couponCode: couponInfo?.code ?? "",
+      redeemRewardId: selectedReward?.id ?? null,
+      taxRatePercent: Number(taxRatePercent) || 0,
+      sendReceiptNotification: sendReceiptOnCheckout,
+      items: cart.map((c) =>
+        c.itemType === "product"
+          ? {
+              itemType: "product" as const,
+              productId: c.productId,
+              variantId: c.variantId,
+              quantity: c.quantity,
+            }
+          : {
+              itemType: "service" as const,
+              name: c.name,
+              unit: c.unit,
+              quantity: c.quantity,
+              unitPrice: c.unitPrice,
+            }
+      ),
+    };
+
+    const queueBillLocally = () => {
+      const offlineBillNo = `OFFLINE-${idempotencyKey.slice(0, 6).toUpperCase()}`;
+      enqueueOfflineBill({
+        id: idempotencyKey,
+        idempotencyKey,
+        createdAt: new Date().toISOString(),
+        businessName,
+        customerName,
+        customerPhone,
+        paymentMethod,
+        grandTotal,
+        payload: billPayload,
+      });
+
+      const offlineSummary: SaleHistoryRow = {
+        id: idempotencyKey,
+        bill_number: offlineBillNo,
+        customer_name: customerName || null,
+        customer_phone_e164: customerPhone || null,
+        subtotal_amount: subtotal,
+        discount_amount: discount,
+        tax_amount: Math.round(tax * 100) / 100,
+        total_amount: grandTotal,
+        payment_method: paymentMethod,
+        payment_status: "paid",
+        sold_at: new Date().toISOString(),
+        receipt_delivery_note:
+          "Saved Offline — will auto-sync to cloud when internet reconnects",
+        sale_items: cart.map((c) => ({
+          id: c.key,
+          item_type: c.itemType,
+          item_name: c.name,
+          unit: c.unit,
+          quantity: c.quantity,
+          unit_price: c.unitPrice,
+          line_total: Math.round(c.quantity * c.unitPrice * 100) / 100,
+        })),
+      };
+
+      setCatalogItems((prev) =>
+        prev.map((item) => {
+          const soldLine = cart.find(
+            (c) => c.itemType === "product" && c.variantId === item.variantId
+          );
+          if (!soldLine) return item;
+          return {
+            ...item,
+            availableQty: Math.max(
+              0,
+              Math.round((item.availableQty - soldLine.quantity) * 100) / 100
+            ),
+          };
+        })
+      );
+      setSales((prev) => [offlineSummary, ...prev]);
+      setReceiptSale(offlineSummary);
+      setCart([]);
+      setCustomerName("");
+      setCustomerPhone("");
+      setLookupDetails(null);
+      setCustomerLookupNote(null);
+      setSelectedReward(null);
+      setBillDiscount("0");
+      setCouponCode("");
+      setCouponInfo(null);
+      setReferenceNo("");
+      setUpiConfirmed(false);
+      setShowLargeQr(false);
+      setIdempotencyKey(crypto.randomUUID());
+      setMessage(
+        `Offline Bill ${offlineBillNo} saved for ${formatInr(grandTotal)}. It will auto-sync to Supabase when online.`
+      );
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      queueBillLocally();
+      setBusy(false);
+      return;
+    }
+
     try {
       const res = await fetch("/api/sales", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          idempotencyKey,
-          branchId: branchId || null,
-          customerName,
-          customerPhone,
-          paymentMethod,
-          referenceNo,
-          billDiscount: Math.max(0, Number(billDiscount) || 0),
-          couponCode: couponInfo?.code ?? "",
-          redeemRewardId: selectedReward?.id ?? null,
-          taxRatePercent: Number(taxRatePercent) || 0,
-          sendReceiptNotification: sendReceiptOnCheckout,
-          items: cart.map((c) =>
-            c.itemType === "product"
-              ? {
-                  itemType: "product" as const,
-                  productId: c.productId,
-                  variantId: c.variantId,
-                  quantity: c.quantity,
-                }
-              : {
-                  itemType: "service" as const,
-                  name: c.name,
-                  unit: c.unit,
-                  quantity: c.quantity,
-                  unitPrice: c.unitPrice,
-                }
-          ),
-        }),
+        body: JSON.stringify(billPayload),
       });
 
       const data = (await res.json()) as {
@@ -525,7 +608,7 @@ export function PosPanel({
       );
       await refreshSales();
     } catch {
-      setError("Network error creating bill.");
+      queueBillLocally();
     } finally {
       setBusy(false);
     }

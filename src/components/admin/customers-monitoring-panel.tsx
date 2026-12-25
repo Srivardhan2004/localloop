@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 
 interface AdminCustomerRow {
   id: string;
+  account_type?: "registered" | "shop_crm";
   full_name: string;
   email: string | null;
   phone_e164: string;
@@ -197,6 +198,15 @@ export function CustomersMonitoringPanel() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold">{c.full_name}</span>
+                    <Badge
+                      variant={
+                        c.account_type === "shop_crm" ? "info" : "default"
+                      }
+                    >
+                      {c.account_type === "shop_crm"
+                        ? "Shop Walk-in CRM"
+                        : "Registered App User"}
+                    </Badge>
                     <Badge variant={c.is_active ? "success" : "danger"}>
                       {c.is_active ? "Active" : "Suspended"}
                     </Badge>
@@ -224,27 +234,28 @@ export function CustomersMonitoringPanel() {
                       ? "Hide Orders"
                       : "Orders & Payments"}
                   </Button>
-                  {c.is_active ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busyId === c.id}
-                      onClick={() => setPromptId(c.id)}
-                    >
-                      <Ban className="h-3.5 w-3.5" />
-                      Suspend
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busyId === c.id}
-                      onClick={() => updateCustomerStatus(c.id, "reactivate")}
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Reactivate
-                    </Button>
-                  )}
+                  {c.account_type !== "shop_crm" &&
+                    (c.is_active ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busyId === c.id}
+                        onClick={() => setPromptId(c.id)}
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                        Suspend
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busyId === c.id}
+                        onClick={() => updateCustomerStatus(c.id, "reactivate")}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Reactivate
+                      </Button>
+                    ))}
                 </div>
               </div>
 

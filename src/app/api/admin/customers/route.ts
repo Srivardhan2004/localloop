@@ -18,6 +18,87 @@ export async function GET(request: Request) {
   const admin = createAdminClient();
 
   if (customerId) {
+    if (customerId.startsWith("crm:")) {
+      const phone = customerId.slice(4).trim();
+      const [linksRes, salesByPhone] = await Promise.all([
+        admin
+          .from("customer_business_links")
+          .select(
+            "id, business_id, phone_e164, full_name, total_visits, total_spent, last_visit_at, marketing_consent, businesses(name, city)"
+          )
+          .eq("phone_e164", phone),
+        admin
+          .from("sales")
+          .select(
+            "id, bill_number, business_id, total_amount, payment_method, payment_status, sold_at, businesses(name), payments(id, amount, payment_method, reference_no, paid_at)"
+          )
+          .eq("customer_phone_e164", phone)
+          .order("sold_at", { ascending: false })
+          .limit(40),
+      ]);
+
+      const linkIds = (linksRes.data ?? []).map((l) => l.id);
+      const { data: cardsData } =
+        linkIds.length > 0
+          ? await admin
+              .from("loyalty_cards")
+              .select(
+                "id, card_code, current_visits, points_balance, lifetime_points, businesses(name)"
+              )
+              .in("customer_link_id", linkIds)
+          : { data: [] };
+
+      return NextResponse.json({
+        customer: {
+          id: customerId,
+          normalized_phone: phone,
+          full_name: linksRes.data?.[0]?.full_name ?? "Walk-in Customer",
+        },
+        shops: (linksRes.data ?? []).map((l) => {
+          const biz = Array.isArray(l.businesses)
+            ? l.businesses[0]
+            : l.businesses;
+          return {
+            id: l.id,
+            businessId: l.business_id,
+            businessName: biz?.name ?? "Shop",
+            city: biz?.city ?? null,
+            totalVisits: l.total_visits,
+            totalSpent: Number(l.total_spent) || 0,
+            lastVisitAt: l.last_visit_at,
+          };
+        }),
+        orders: (salesByPhone.data ?? []).map((s) => {
+          const biz = Array.isArray(s.businesses)
+            ? s.businesses[0]
+            : s.businesses;
+          return {
+            id: s.id,
+            billNumber: s.bill_number,
+            businessName: biz?.name ?? "Shop",
+            totalAmount: Number(s.total_amount) || 0,
+            paymentMethod: s.payment_method,
+            paymentStatus: s.payment_status,
+            soldAt: s.sold_at,
+            payments: s.payments ?? [],
+          };
+        }),
+        loyaltyCards: (cardsData ?? []).map((c) => {
+          const biz = Array.isArray(c.businesses)
+            ? c.businesses[0]
+            : c.businesses;
+          return {
+            id: c.id,
+            cardCode: c.card_code,
+            businessName: biz?.name ?? "Shop",
+            currentVisits: c.current_visits,
+            pointsBalance: c.points_balance,
+            lifetimePoints: c.lifetime_points,
+          };
+        }),
+      });
+    }
+
     const [custRes, linksRes] = await Promise.all([
       admin
         .from("customers")
@@ -121,10 +202,12 @@ export async function GET(request: Request) {
       .limit(150),
     admin
       .from("customer_business_links")
-      .select("customer_user_id, total_visits, total_spent, last_visit_at"),
+      .select(
+        "id, customer_user_id, full_name, phone_e164, email, marketing_consent, total_visits, total_spent, last_visit_at, created_at"
+      ),
     admin
       .from("loyalty_cards")
-      .select("customer_link_id, customer_business_links(customer_user_id)"),
+      .select("customer_link_id, customer_business_links(customer_user_id, phone_e164)"),
   ]);
 
   if (customersRes.error) {
@@ -138,37 +221,86 @@ export async function GET(request: Request) {
     string,
     { shopsCount: number; visits: number; spent: number; lastVisit: string | null }
   >();
-  for (const l of linksRes.data ?? []) {
-    if (!l.customer_user_id) continue;
-    const prev = linkStats.get(l.customer_user_id) ?? {
-      shopsCount: 0,
-      visits: 0,
-      spent: 0,
-      lastVisit: null,
-    };
-    prev.shopsCount += 1;
-    prev.visits += Number(l.total_visits) || 0;
-    prev.spent += Number(l.total_spent) || 0;
-    if (
-      l.last_visit_at &&
-      (!prev.lastVisit || l.last_visit_at > prev.lastVisit)
-    ) {
-      prev.lastVisit = l.last_visit_at;
+  const crmWalkInsByPhone = new Map<
+    string,
+    {
+      fullName: string;
+      email: string | null;
+      marketingOptIn: boolean;
+      shopsCount: number;
+      visits: number;
+      spent: number;
+      lastVisit: string | null;
+      createdAt: string;
     }
-    linkStats.set(l.customer_user_id, prev);
+  >();
+
+  const registeredPhones = new Set(
+    (customersRes.data ?? [])
+      .map((c) => c.normalized_phone)
+      .filter((p): p is string => Boolean(p))
+  );
+
+  for (const l of linksRes.data ?? []) {
+    if (l.customer_user_id) {
+      const prev = linkStats.get(l.customer_user_id) ?? {
+        shopsCount: 0,
+        visits: 0,
+        spent: 0,
+        lastVisit: null,
+      };
+      prev.shopsCount += 1;
+      prev.visits += Number(l.total_visits) || 0;
+      prev.spent += Number(l.total_spent) || 0;
+      if (
+        l.last_visit_at &&
+        (!prev.lastVisit || l.last_visit_at > prev.lastVisit)
+      ) {
+        prev.lastVisit = l.last_visit_at;
+      }
+      linkStats.set(l.customer_user_id, prev);
+    } else if (l.phone_e164 && !registeredPhones.has(l.phone_e164)) {
+      const prev = crmWalkInsByPhone.get(l.phone_e164) ?? {
+        fullName: l.full_name || "Walk-in Customer",
+        email: l.email ?? null,
+        marketingOptIn: Boolean(l.marketing_consent),
+        shopsCount: 0,
+        visits: 0,
+        spent: 0,
+        lastVisit: null,
+        createdAt: l.created_at,
+      };
+      prev.shopsCount += 1;
+      prev.visits += Number(l.total_visits) || 0;
+      prev.spent += Number(l.total_spent) || 0;
+      if (
+        l.last_visit_at &&
+        (!prev.lastVisit || l.last_visit_at > prev.lastVisit)
+      ) {
+        prev.lastVisit = l.last_visit_at;
+      }
+      crmWalkInsByPhone.set(l.phone_e164, prev);
+    }
   }
 
   const cardCounts = new Map<string, number>();
+  const crmCardCounts = new Map<string, number>();
   for (const c of cardsRes.data ?? []) {
     const link = Array.isArray(c.customer_business_links)
       ? c.customer_business_links[0]
       : c.customer_business_links;
     const uid = link?.customer_user_id;
-    if (!uid) continue;
-    cardCounts.set(uid, (cardCounts.get(uid) ?? 0) + 1);
+    if (uid) {
+      cardCounts.set(uid, (cardCounts.get(uid) ?? 0) + 1);
+    } else if (link?.phone_e164) {
+      crmCardCounts.set(
+        link.phone_e164,
+        (crmCardCounts.get(link.phone_e164) ?? 0) + 1
+      );
+    }
   }
 
-  const customers = (customersRes.data ?? []).map((c) => {
+  const registeredList = (customersRes.data ?? []).map((c) => {
     const profile = Array.isArray(c.user_profiles)
       ? c.user_profiles[0]
       : c.user_profiles;
@@ -181,6 +313,7 @@ export async function GET(request: Request) {
 
     return {
       id: c.id,
+      account_type: "registered" as const,
       full_name: profile?.full_name ?? "Customer",
       email: profile?.email ?? null,
       phone_e164: c.normalized_phone ?? "N/A",
@@ -195,6 +328,29 @@ export async function GET(request: Request) {
       created_at: c.created_at,
     };
   });
+
+  const walkInList = Array.from(crmWalkInsByPhone.entries()).map(
+    ([phone, info]) => ({
+      id: `crm:${phone}`,
+      account_type: "shop_crm" as const,
+      full_name: info.fullName,
+      email: info.email,
+      phone_e164: phone,
+      is_active: true,
+      marketing_opt_in: info.marketingOptIn,
+      referral_code: null,
+      shops_connected: info.shopsCount,
+      total_visits: info.visits,
+      total_spent: Math.round(info.spent * 100) / 100,
+      loyalty_cards: crmCardCounts.get(phone) ?? 0,
+      last_visit_at: info.lastVisit,
+      created_at: info.createdAt,
+    })
+  );
+
+  const customers = [...registeredList, ...walkInList].sort(
+    (a, b) => b.total_spent - a.total_spent
+  );
 
   return NextResponse.json({ customers });
 }

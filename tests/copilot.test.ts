@@ -7,6 +7,7 @@ import {
   parseInventoryInsertCommand,
 } from "../src/lib/ai/copilot.ts";
 import { copilotRequestSchema } from "../src/lib/validators/copilot.ts";
+import { readOfflineQueue } from "../src/lib/pwa/offline-sync.ts";
 
 describe("Phase 14+: Universal Role-Aware AI Copilot", () => {
   it("parses natural-language inventory insertion commands cleanly", () => {
@@ -105,6 +106,60 @@ describe("Phase 14+: Universal Role-Aware AI Copilot", () => {
     );
     assert.match(adminReply.answer, /1 pending approval/);
     assert.match(adminReply.highlights[0], /Glamour Glow Salon/);
+  });
+
+  it("guides Super Admin across businesses, customers, SMS/WhatsApp & offline mode", () => {
+    const tourReply = answerAdminCopilot(
+      "Explain everything and guide me step by step",
+      {
+        totalBusinesses: 4,
+        approvedBusinesses: 3,
+        pendingBusinesses: [{ name: "New Kirana", city: "Hyderabad" }],
+        totalCustomers: 12,
+        crmWalkInCustomers: 8,
+        businessGmvProcessed: 85000,
+        platformMrr: 2997,
+        openTicketsCount: 2,
+        openTicketSubjects: ["UPI QR update"],
+        smsGatewayActive: true,
+        whatsappGatewayActive: true,
+        recentCustomers: [
+          {
+            name: "Anitha",
+            phone: "+919000000004",
+            shopsCount: 2,
+            visits: 6,
+            spent: 4500,
+          },
+        ],
+      }
+    );
+    assert.match(tourReply.answer, /Super Admin Command Center/i);
+    assert.equal(tourReply.highlights.length >= 4, true);
+
+    const custReply = answerAdminCopilot("Show customer details & top spenders", {
+      totalBusinesses: 4,
+      approvedBusinesses: 3,
+      pendingBusinesses: [],
+      totalCustomers: 12,
+      crmWalkInCustomers: 8,
+      businessGmvProcessed: 85000,
+      platformMrr: 2997,
+      openTicketsCount: 0,
+      openTicketSubjects: [],
+      recentCustomers: [
+        {
+          name: "Anitha",
+          phone: "+919000000004",
+          shopsCount: 2,
+          visits: 6,
+          spent: 4500,
+        },
+      ],
+    });
+    assert.match(custReply.answer, /12 registered customer/i);
+    assert.match(custReply.highlights[0], /Anitha/);
+    assert.deepEqual(readOfflineQueue(), []);
   });
 
   it("validates copilot request payloads", () => {

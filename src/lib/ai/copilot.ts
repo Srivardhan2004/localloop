@@ -303,10 +303,32 @@ export interface AdminCopilotContext {
   approvedBusinesses: number;
   pendingBusinesses: Array<{ name: string; city: string | null }>;
   totalCustomers: number;
+  crmWalkInCustomers?: number;
   businessGmvProcessed: number;
   platformMrr: number;
   openTicketsCount: number;
   openTicketSubjects: string[];
+  activeSubscriptionsCount?: number;
+  pendingSubscriptionsCount?: number;
+  smsGatewayActive?: boolean;
+  whatsappGatewayActive?: boolean;
+  topBusinesses?: Array<{
+    name: string;
+    city: string | null;
+    category: string;
+    approvalStatus: string;
+    salesCount: number;
+    gmv: number;
+    customersCount: number;
+    staffCount: number;
+  }>;
+  recentCustomers?: Array<{
+    name: string;
+    phone: string;
+    shopsCount: number;
+    visits: number;
+    spent: number;
+  }>;
 }
 
 export function answerAdminCopilot(
@@ -314,37 +336,91 @@ export function answerAdminCopilot(
   ctx: AdminCopilotContext
 ) {
   const q = question.toLowerCase();
+  const topBiz = ctx.topBusinesses ?? [];
+  const topCust = ctx.recentCustomers ?? [];
 
-  if (/(pending|approve|approval|business|salon|shop|vendor)/.test(q)) {
+  if (
+    /(explain|everything|guide|tour|how to|checklist|playbook|start|overview|dashboard|what can i do)/.test(
+      q
+    )
+  ) {
     return {
-      answer: `There are ${ctx.totalBusinesses} total registered businesses (${ctx.approvedBusinesses} approved, ${ctx.pendingBusinesses.length} pending approval).`,
-      highlights:
-        ctx.pendingBusinesses.length > 0
-          ? ctx.pendingBusinesses
-              .slice(0, 5)
-              .map((b) => `Pending: ${b.name} (${b.city ?? "Local"})`)
-          : ["All registered businesses have been reviewed."],
-      suggestedAction: "Open Approvals Queue",
-      suggestedHref: "/admin",
-    };
-  }
-
-  if (/(mrr|gmv|revenue|subscription|money|billing|plan)/.test(q)) {
-    return {
-      answer: `Platform Subscription MRR is ₹${ctx.platformMrr.toLocaleString("en-IN")} (Pilot Mode is active by default), while businesses have processed ₹${ctx.businessGmvProcessed.toLocaleString("en-IN")} in local vendor sales GMV through LocalLoop.`,
+      answer: `Welcome to the LocalLoop Super Admin Command Center! Here is your complete guide: You oversee ${ctx.totalBusinesses} business(es) (${ctx.approvedBusinesses} approved, ${ctx.pendingBusinesses.length} pending), ${ctx.totalCustomers} registered customer(s)${ctx.crmWalkInCustomers ? ` + ${ctx.crmWalkInCustomers} shop walk-in customer(s)` : ""}, ₹${ctx.businessGmvProcessed.toLocaleString("en-IN")} total vendor GMV, and ₹${ctx.platformMrr.toLocaleString("en-IN")}/mo platform MRR. Follow this daily workflow to manage everything:`,
       highlights: [
-        `Platform MRR: ₹${ctx.platformMrr.toLocaleString("en-IN")}`,
-        `Vendor GMV Processed: ₹${ctx.businessGmvProcessed.toLocaleString("en-IN")}`,
-        `Total Customers: ${ctx.totalCustomers}`,
+        `1. Approvals & Businesses (/admin): Inspect owner contact, staff, CRM customers & stock net worth, then Approve/Suspend shops.`,
+        `2. Customer Monitoring (/admin/customers): Search any registered or walk-in customer, inspect bills/UPI payments & loyalty cards.`,
+        `3. Subscriptions & Plans (/admin/subscriptions): Verify vendor UPI UTR payment proofs and activate Basic/Medium/Premium plans.`,
+        `4. OTP & Messaging (/admin/otp-logs): Monitor live SMSGate (${ctx.smsGatewayActive ? "Active" : "Off"}) & WhatsApp Bridge (${ctx.whatsappGatewayActive ? "Active" : "Off"}) logs.`,
+        `5. Analytics & Support (/admin/analytics, /admin/support): Track growth and resolve open tickets (${ctx.openTicketsCount} open).`,
       ],
       suggestedAction: "Open Platform Analytics",
       suggestedHref: "/admin/analytics",
     };
   }
 
+  if (/(sms|whatsapp|otp|bridge|offline|pwa|sync|email|delivery)/.test(q)) {
+    return {
+      answer: `Messaging & Offline Status: SMS Gateway is ${ctx.smsGatewayActive ? "ACTIVE (SMSGate SIM)" : "NOT CONFIGURED"}, and WhatsApp Gateway is ${ctx.whatsappGatewayActive ? "ACTIVE" : "NOT CONFIGURED"}. Installed Android/Desktop apps also support Offline POS billing — queued bills auto-sync when internet reconnects.`,
+      highlights: [
+        `SMS OTP & Receipts: Powered by your connected Android SMSGate gateway.`,
+        `WhatsApp OTP & Receipts: Dispatched automatically via your configured WhatsApp bridge/API.`,
+        `Offline App Support: Visited dashboards & POS catalog stay cached; offline bills auto-sync once back online.`,
+      ],
+      suggestedAction: "Open OTP & Messaging Logs",
+      suggestedHref: "/admin/otp-logs",
+    };
+  }
+
+  if (/(customer|buyer|crm|spender|loyalty|wallet|visit)/.test(q)) {
+    return {
+      answer: `LocalLoop currently tracks ${ctx.totalCustomers} registered customer account(s)${ctx.crmWalkInCustomers ? ` and ${ctx.crmWalkInCustomers} shop walk-in CRM customer(s)` : ""}. You can inspect any customer's linked shops, loyalty points, bills, and payment methods inside Customer Monitoring.`,
+      highlights:
+        topCust.length > 0
+          ? topCust.slice(0, 5).map(
+              (c) =>
+                `${c.name} (${c.phone}): ${c.shopsCount} shop(s), ${c.visits} visit(s), ₹${c.spent.toLocaleString("en-IN")} spent`
+            )
+          : ["No customer spend records yet — customers appear automatically on signup or first POS bill."],
+      suggestedAction: "Open Customer Monitoring",
+      suggestedHref: "/admin/customers",
+    };
+  }
+
+  if (/(pending|approve|approval|business|salon|shop|vendor|top|staff|stock)/.test(q)) {
+    return {
+      answer: `There are ${ctx.totalBusinesses} registered businesses (${ctx.approvedBusinesses} approved, ${ctx.pendingBusinesses.length} pending approval). Click "Inspect" or "Full Details" on any business card to audit inventory valuation, staff sales, expenses, and net worth.`,
+      highlights:
+        ctx.pendingBusinesses.length > 0
+          ? ctx.pendingBusinesses
+              .slice(0, 4)
+              .map((b) => `Pending Approval: ${b.name} (${b.city ?? "Local"})`)
+          : topBiz.length > 0
+            ? topBiz.slice(0, 4).map(
+                (b) =>
+                  `${b.name} (${b.category}, ${b.city ?? "Local"}): ${b.salesCount} bills · ₹${b.gmv.toLocaleString("en-IN")} GMV · ${b.staffCount} staff · ${b.customersCount} customers`
+              )
+            : ["All registered businesses have been reviewed."],
+      suggestedAction: "Open Approvals & Businesses",
+      suggestedHref: "/admin",
+    };
+  }
+
+  if (/(mrr|gmv|revenue|subscription|money|billing|plan|utr|upi)/.test(q)) {
+    return {
+      answer: `Platform Subscription MRR is ₹${ctx.platformMrr.toLocaleString("en-IN")} (${ctx.activeSubscriptionsCount ?? 0} active paid, ${ctx.pendingSubscriptionsCount ?? 0} awaiting UTR review), while vendor shops have processed ₹${ctx.businessGmvProcessed.toLocaleString("en-IN")} in local customer sales GMV.`,
+      highlights: [
+        `Platform MRR: ₹${ctx.platformMrr.toLocaleString("en-IN")}`,
+        `Vendor GMV Processed: ₹${ctx.businessGmvProcessed.toLocaleString("en-IN")}`,
+        `Guide: Review UTR references in Subscriptions & Plans to activate Basic (1 biz/3 staff), Medium (3 biz/10 staff), or Premium (10 biz/30 staff).`,
+      ],
+      suggestedAction: "Open Subscriptions & Plans",
+      suggestedHref: "/admin/subscriptions",
+    };
+  }
+
   if (/(ticket|support|issue|help|audit)/.test(q)) {
     return {
-      answer: `There are currently ${ctx.openTicketsCount} open/in-review support ticket(s).`,
+      answer: `There are currently ${ctx.openTicketsCount} open/in-review support ticket(s). Review audit logs and resolve shop owner escalations inside Support & Audit Logs.`,
       highlights:
         ctx.openTicketSubjects.length > 0
           ? ctx.openTicketSubjects.slice(0, 5)
@@ -355,12 +431,13 @@ export function answerAdminCopilot(
   }
 
   return {
-    answer: `Platform Status: ${ctx.totalBusinesses} businesses (${ctx.pendingBusinesses.length} pending approval), ${ctx.totalCustomers} registered customers, ₹${ctx.businessGmvProcessed.toLocaleString("en-IN")} vendor GMV, ₹${ctx.platformMrr.toLocaleString("en-IN")} platform MRR, and ${ctx.openTicketsCount} open support ticket(s).`,
+    answer: `Super Admin Briefing: ${ctx.totalBusinesses} businesses (${ctx.pendingBusinesses.length} pending), ${ctx.totalCustomers} registered customer(s)${ctx.crmWalkInCustomers ? ` + ${ctx.crmWalkInCustomers} CRM walk-ins` : ""}, ₹${ctx.businessGmvProcessed.toLocaleString("en-IN")} vendor GMV, ₹${ctx.platformMrr.toLocaleString("en-IN")}/mo MRR, SMS ${ctx.smsGatewayActive ? "ON" : "OFF"}, WhatsApp ${ctx.whatsappGatewayActive ? "ON" : "OFF"}. Ask me to "Explain everything & guide me", inspect top businesses/customers, or check subscriptions!`,
     highlights: [
-      `Pending approvals: ${ctx.pendingBusinesses.length}`,
-      `Open tickets: ${ctx.openTicketsCount}`,
+      `Pending business approvals: ${ctx.pendingBusinesses.length}`,
+      `Pending subscription UTRs: ${ctx.pendingSubscriptionsCount ?? 0}`,
+      `Open support tickets: ${ctx.openTicketsCount}`,
     ],
-    suggestedAction: "Open Super Admin Console",
-    suggestedHref: "/admin",
+    suggestedAction: "Open AI Admin Guide",
+    suggestedHref: "/admin/assistant",
   };
 }

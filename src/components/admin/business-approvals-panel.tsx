@@ -22,6 +22,7 @@ export interface AdminBusinessRow {
   name: string;
   slug: string;
   city: string | null;
+  address?: string | null;
   phone_e164: string;
   email: string | null;
   branch_count: number;
@@ -32,6 +33,12 @@ export interface AdminBusinessRow {
   category_name: string;
   owner_name: string;
   owner_email: string | null;
+  owner_phone?: string | null;
+  staff_count?: number;
+  customers_count?: number;
+  sales_count?: number;
+  gmv_total?: number;
+  plan_label?: string;
 }
 
 const STATUS_BADGE: Record<
@@ -253,9 +260,34 @@ export function BusinessApprovalsPanel({
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         Owner: <span className="font-medium">{biz.owner_name}</span>{" "}
-                        ({biz.owner_email ?? biz.phone_e164}) · City:{" "}
-                        {biz.city ?? "Not set"} · Branches: {biz.branch_count}
+                        ({biz.owner_email ?? biz.owner_phone ?? biz.phone_e164}) ·
+                        Biz Mobile: {biz.phone_e164} · City:{" "}
+                        {biz.city ?? "Not set"}
+                        {biz.address ? ` (${biz.address})` : ""} · Branches:{" "}
+                        {biz.branch_count}
                       </p>
+                      <div className="flex flex-wrap gap-3 pt-1 text-[11px] text-[#c9b8df]">
+                        <span>
+                          Staff: <strong>{biz.staff_count ?? 0}</strong>
+                        </span>
+                        <span>
+                          CRM Customers: <strong>{biz.customers_count ?? 0}</strong>
+                        </span>
+                        <span>
+                          Bills: <strong>{biz.sales_count ?? 0}</strong>
+                        </span>
+                        <span>
+                          Sales GMV:{" "}
+                          <strong>
+                            ₹{Number(biz.gmv_total ?? 0).toLocaleString("en-IN")}
+                          </strong>
+                        </span>
+                        {biz.plan_label && (
+                          <span>
+                            Plan: <strong>{biz.plan_label}</strong>
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">

@@ -10,6 +10,10 @@ import {
 } from "@/lib/ai/copilot";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
 import { hasRequiredRole, type AppRole } from "@/lib/auth/roles";
+import {
+  getPhoneSimGatewayConfig,
+  getWhatsAppOtpGatewayConfig,
+} from "@/lib/messaging/phone-sim-otp";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { copilotRequestSchema } from "@/lib/validators/copilot";
@@ -541,30 +545,116 @@ export async function POST(request: Request) {
   }
 
   // 4. SUPER ADMIN
-  const [bizRes, custRes, salesRes, ticketsRes, subsRes] = await Promise.all([
-    admin.from("businesses").select("id, name, city, approval_status"),
-    admin.from("customers").select("id", { count: "exact", head: true }),
-    admin.from("sales").select("total_amount, status"),
-    admin
-      .from("support_tickets")
-      .select("subject, status")
-      .in("status", ["open", "in_review"]),
-    admin
-      .from("subscriptions")
-      .select("status, amount_inr, billing_cycle")
-      .eq("status", "active"),
-  ]);
+  const [bizRes, custRes, linksRes, empRes, salesRes, ticketsRes, subsRes] =
+    await Promise.all([
+      admin
+        .from("businesses")
+        .select(
+          "id, name, city, approval_status, business_categories(name)"
+        ),
+      admin.from("customers").select("id", { count: "exact", head: true }),
+      admin
+        .from("customer_business_links")
+        .select(
+          "business_id, customer_user_id, full_name, phone_e164, total_visits, total_spent"
+        ),
+      admin
+        .from("business_employees")
+        .select("business_id, status")
+        .eq("status", "active"),
+      admin.from("sales").select("business_id, total_amount, payment_status"),
+      admin
+        .from("support_tickets")
+        .select("subject, status")
+        .in("status", ["open", "in_review"]),
+      admin
+        .from("subscriptions")
+        .select("status, amount_inr, billing_cycle"),
+    ]);
 
   const bizRows = bizRes.data ?? [];
   const pending = bizRows
     .filter((b) => b.approval_status === "pending")
     .map((b) => ({ name: b.name, city: b.city }));
 
-  const gmv = (salesRes.data ?? [])
-    .filter((s) => s.status !== "void" && s.status !== "refunded")
-    .reduce((sum, s) => sum + (Number(s.total_amount) || 0), 0);
+  const bizSales = new Map<string, { count: number; gmv: number }>();
+  let totalGmv = 0;
+  for (const s of salesRes.data ?? []) {
+    if (s.payment_status === "refunded") continue;
+    const amt = Number(s.total_amount) || 0;
+    totalGmv += amt;
+    const prev = bizSales.get(s.business_id) ?? { count: 0, gmv: 0 };
+    prev.count += 1;
+    prev.gmv += amt;
+    bizSales.set(s.business_id, prev);
+  }
 
-  const mrr = (subsRes.error ? [] : subsRes.data ?? []).reduce(
+  const bizStaffCount = new Map<string, number>();
+  for (const e of empRes.data ?? []) {
+    bizStaffCount.set(
+      e.business_id,
+      (bizStaffCount.get(e.business_id) ?? 0) + 1
+    );
+  }
+
+  const bizCustCount = new Map<string, number>();
+  const custByPhone = new Map<
+    string,
+    { name: string; shops: Set<string>; visits: number; spent: number; hasAccount: boolean }
+  >();
+  for (const l of linksRes.data ?? []) {
+    bizCustCount.set(
+      l.business_id,
+      (bizCustCount.get(l.business_id) ?? 0) + 1
+    );
+    const key = l.phone_e164 || l.full_name || l.business_id;
+    const entry = custByPhone.get(key) ?? {
+      name: l.full_name || "Customer",
+      shops: new Set<string>(),
+      visits: 0,
+      spent: 0,
+      hasAccount: Boolean(l.customer_user_id),
+    };
+    entry.shops.add(l.business_id);
+    entry.visits += Number(l.total_visits) || 0;
+    entry.spent += Number(l.total_spent) || 0;
+    if (l.customer_user_id) entry.hasAccount = true;
+    custByPhone.set(key, entry);
+  }
+
+  const topBusinesses = bizRows
+    .map((b) => {
+      const cat = Array.isArray(b.business_categories)
+        ? b.business_categories[0]
+        : b.business_categories;
+      const salesStat = bizSales.get(b.id) ?? { count: 0, gmv: 0 };
+      return {
+        name: b.name,
+        city: b.city,
+        category: cat?.name ?? "General",
+        approvalStatus: b.approval_status,
+        salesCount: salesStat.count,
+        gmv: Math.round(salesStat.gmv * 100) / 100,
+        customersCount: bizCustCount.get(b.id) ?? 0,
+        staffCount: bizStaffCount.get(b.id) ?? 0,
+      };
+    })
+    .sort((a, b) => b.gmv - a.gmv);
+
+  const recentCustomers = Array.from(custByPhone.entries())
+    .map(([phone, c]) => ({
+      name: c.name,
+      phone,
+      shopsCount: c.shops.size,
+      visits: c.visits,
+      spent: Math.round(c.spent * 100) / 100,
+    }))
+    .sort((a, b) => b.spent - a.spent);
+
+  const allSubs = subsRes.error ? [] : subsRes.data ?? [];
+  const activeSubs = allSubs.filter((s) => s.status === "active");
+  const pendingSubs = allSubs.filter((s) => s.status === "pending");
+  const mrr = activeSubs.reduce(
     (sum, s) =>
       sum +
       (s.billing_cycle === "yearly"
@@ -574,17 +664,71 @@ export async function POST(request: Request) {
   );
 
   const tickets = ticketsRes.error ? [] : ticketsRes.data ?? [];
-  const reply = answerAdminCopilot(question, {
+  const crmWalkInCount = Array.from(custByPhone.values()).filter(
+    (c) => !c.hasAccount
+  ).length;
+
+  const adminCtx = {
     totalBusinesses: bizRows.length,
     approvedBusinesses: bizRows.filter((b) => b.approval_status === "approved")
       .length,
     pendingBusinesses: pending,
     totalCustomers: custRes.count ?? 0,
-    businessGmvProcessed: Math.round(gmv * 100) / 100,
+    crmWalkInCustomers: crmWalkInCount,
+    businessGmvProcessed: Math.round(totalGmv * 100) / 100,
     platformMrr: Math.round(mrr * 100) / 100,
     openTicketsCount: tickets.length,
     openTicketSubjects: tickets.map((t) => t.subject),
-  });
+    activeSubscriptionsCount: activeSubs.length,
+    pendingSubscriptionsCount: pendingSubs.length,
+    smsGatewayActive: getPhoneSimGatewayConfig().isConfigured,
+    whatsappGatewayActive: getWhatsAppOtpGatewayConfig().isConfigured,
+    topBusinesses: topBusinesses.slice(0, 6),
+    recentCustomers: recentCustomers.slice(0, 6),
+  };
 
-  return NextResponse.json({ reply });
+  let reply = answerAdminCopilot(question, adminCtx);
+  let engineMode: "grounded_sql" | "gemini_grounded" = "grounded_sql";
+
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (geminiKey) {
+    try {
+      const geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: `You are LocalLoop's Super Admin AI Guide & Strategic Advisor. Use ONLY the verified live JSON facts below to explain everything clearly and guide the Super Admin step by step. Never invent numbers.\n\nLIVE_FACTS=${JSON.stringify(adminCtx)}\n\nADMIN_QUESTION=${question}\n\nRespond concisely in 3-5 clear sentences with concrete action guidance.`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 320 },
+          }),
+        }
+      );
+      if (geminiRes.ok) {
+        const gJson = (await geminiRes.json()) as {
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+          }>;
+        };
+        const text = gJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (text) {
+          reply = { ...reply, answer: text };
+          engineMode = "gemini_grounded";
+        }
+      }
+    } catch {
+      // Deterministic grounded fallback already ready
+    }
+  }
+
+  return NextResponse.json({ reply, engineMode });
 }

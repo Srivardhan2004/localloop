@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
@@ -74,7 +75,8 @@ export interface CurrentUserContext {
  * and active employee assignments directly from Supabase (respecting RLS).
  * Returns null when unauthenticated or when Supabase env is not configured.
  */
-export async function getCurrentUserContext(): Promise<CurrentUserContext | null> {
+export const getCurrentUserContext = cache(
+  async (): Promise<CurrentUserContext | null> => {
   await connection();
 
   const { isConfigured } = getSupabasePublicEnv();
@@ -378,7 +380,7 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext | null
     ownedBusinesses,
     employeeAssignments,
   };
-}
+});
 
 /**
  * Authoritative Server Component guard for role-protected dashboards.

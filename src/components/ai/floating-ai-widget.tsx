@@ -43,9 +43,11 @@ const ROLE_QUICK_PROMPTS: Record<AppRole, string[]> = {
     "How much did I spend and save?",
   ],
   super_admin: [
-    "How many businesses are pending approval?",
+    "Explain everything & guide me step by step",
+    "Show business details & top performing shops",
+    "Show customer details & top spenders",
     "What is platform MRR vs vendor GMV?",
-    "Are there open support tickets?",
+    "Check SMS, WhatsApp & Offline App status",
   ],
 };
 
