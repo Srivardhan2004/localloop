@@ -20,6 +20,8 @@ export function getMsg91Status(): Msg91StatusSummary {
     (Boolean(process.env.SMS_GATEWAY_URL?.trim()) &&
       Boolean(process.env.SMS_GATEWAY_TOKEN?.trim()));
   const whatsappOtpConfigured =
+    (Boolean(process.env.OPENWA_API_URL?.trim()) &&
+      Boolean(process.env.OPENWA_API_KEY?.trim())) ||
     Boolean(process.env.WHATSAPP_GATEWAY_URL?.trim()) ||
     Boolean(process.env.WHATSAPP_BRIDGE_SECRET?.trim()) ||
     (Boolean(process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim()) &&

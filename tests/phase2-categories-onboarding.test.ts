@@ -10,6 +10,7 @@ import {
   createBranchSchema,
   inviteEmployeeSchema,
   updateBusinessProfileSchema,
+  updateEmployeeSchema,
 } from "../src/lib/validators/phase2.ts";
 
 describe("Phase 2: Category dashboard routing", () => {
@@ -153,6 +154,31 @@ describe("Phase 2: Business onboarding, branches, staff & admin validators", () 
     assert.equal(
       adminBusinessDecisionSchema.safeParse({ action: "delete_everything" })
         .success,
+      false
+    );
+  });
+
+  it("validates staff allocation, temp disable, block, and unblock payloads", () => {
+    for (const accessAction of [
+      "activate",
+      "temp_disable",
+      "block",
+      "unblock",
+    ]) {
+      assert.equal(
+        updateEmployeeSchema.safeParse({
+          accessAction,
+          branchId: "11111111-1111-4111-8111-111111111111",
+          roleTitle: "Senior Cashier",
+        }).success,
+        true
+      );
+    }
+
+    assert.equal(
+      updateEmployeeSchema.safeParse({
+        accessAction: "invalid_mode",
+      }).success,
       false
     );
   });

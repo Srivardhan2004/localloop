@@ -116,6 +116,10 @@ export const updateEmployeeSchema = z.object({
   roleTitle: z.string().trim().min(2).max(60).optional(),
   branchId: z.string().uuid().nullable().optional(),
   status: z.enum(["invited", "active", "disabled"]).optional(),
+  accessAction: z
+    .enum(["activate", "temp_disable", "block", "unblock"])
+    .optional(),
+  blockReason: z.string().trim().max(200).optional(),
   permissions: employeePermissionsSchema.optional(),
 });
 

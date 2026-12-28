@@ -159,6 +159,7 @@ export function PosPanel({
 
   // Receipt & Refund states
   const [receiptSale, setReceiptSale] = useState<SaleHistoryRow | null>(null);
+  const [receiptPhoneDraft, setReceiptPhoneDraft] = useState("");
   const [refundTarget, setRefundTarget] = useState<SaleHistoryRow | null>(null);
   const [refundReason, setRefundReason] = useState("");
   const [refundRestock, setRefundRestock] = useState(true);
@@ -651,10 +652,12 @@ export function PosPanel({
 
   async function handleSendReceipt(
     sale: SaleHistoryRow,
-    channels: Array<"sms" | "whatsapp">
+    channels: Array<"sms" | "whatsapp">,
+    overridePhone?: string
   ) {
-    if (!sale.customer_phone_e164) {
-      setError("Customer mobile number is required to send receipt.");
+    const phoneToUse = (overridePhone ?? sale.customer_phone_e164 ?? "").trim();
+    if (!phoneToUse) {
+      setError("Enter a 10-digit customer mobile number to send the receipt.");
       return;
     }
     setError(null);
@@ -664,7 +667,7 @@ export function PosPanel({
       const res = await fetch(`/api/sales/${sale.id}/receipt`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channels }),
+        body: JSON.stringify({ channels, phone: phoneToUse }),
       });
       const json = (await res.json()) as {
         error?: string;
@@ -816,7 +819,7 @@ export function PosPanel({
                   Digital Receipt
                 </a>
               )}
-              {receiptSale.customer_phone_e164 && (
+              {receiptSale.customer_phone_e164 ? (
                 <>
                   <Button
                     type="button"
@@ -854,6 +857,37 @@ export function PosPanel({
                     WhatsApp App
                   </a>
                 </>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Input
+                    type="tel"
+                    placeholder="Customer 10-digit mobile"
+                    value={receiptPhoneDraft}
+                    onChange={(e) => setReceiptPhoneDraft(e.target.value)}
+                    className="h-8 w-44 text-xs"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    disabled={
+                      sendingReceiptId === receiptSale.id ||
+                      !receiptPhoneDraft.trim()
+                    }
+                    onClick={() =>
+                      void handleSendReceipt(
+                        receiptSale,
+                        ["sms", "whatsapp"],
+                        receiptPhoneDraft
+                      )
+                    }
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {sendingReceiptId === receiptSale.id
+                      ? "Sending..."
+                      : "Send SMS + WA"}
+                  </Button>
+                </div>
               )}
               <Button
                 size="sm"

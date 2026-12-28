@@ -138,34 +138,46 @@ export async function POST(request: Request) {
     }
   }
 
-  const { data: existingByEmail } = await admin
-    .from("user_profiles")
-    .select("id")
-    .ilike("email", data.email)
-    .maybeSingle();
+  const [{ data: existingByEmail }, { data: existingByPhone }] =
+    await Promise.all([
+      admin
+        .from("user_profiles")
+        .select("id, full_name, email, phone_e164")
+        .ilike("email", data.email)
+        .maybeSingle(),
+      admin
+        .from("user_profiles")
+        .select("id, full_name, email, phone_e164")
+        .eq("phone_e164", data.phone)
+        .maybeSingle(),
+    ]);
 
-  let targetUserId: string | null = existingByEmail?.id ?? null;
+  if (
+    existingByEmail &&
+    existingByPhone &&
+    existingByEmail.id !== existingByPhone.id
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "This email and mobile belong to two separate existing LocalLoop accounts. Match the exact email & mobile for that person.",
+      },
+      { status: 409 }
+    );
+  }
+
+  let targetUserId: string | null =
+    existingByEmail?.id ?? existingByPhone?.id ?? null;
   let createdNewAuthUser = false;
 
   if (!targetUserId) {
-    const { data: phoneConflict } = await admin
-      .from("user_profiles")
-      .select("id")
-      .eq("phone_e164", data.phone)
-      .maybeSingle();
-
-    if (phoneConflict) {
-      return NextResponse.json(
-        { error: "This mobile number belongs to another account." },
-        { status: 409 }
-      );
-    }
-
     const { data: authCreated, error: authErr } =
       await admin.auth.admin.createUser({
         email: data.email,
         password: data.password,
         email_confirm: true,
+        phone: data.phone,
+        phone_confirm: true,
         user_metadata: {
           full_name: data.fullName,
           phone_e164: data.phone,
@@ -186,15 +198,47 @@ export async function POST(request: Request) {
   try {
     const { data: existingAssignment } = await admin
       .from("business_employees")
-      .select("id")
+      .select("id, status, permissions")
       .eq("business_id", business.id)
       .eq("user_id", targetUserId)
       .maybeSingle();
 
     if (existingAssignment) {
+      if (existingAssignment.status === "active") {
+        return NextResponse.json(
+          { error: "This staff member is already active in your business." },
+          { status: 409 }
+        );
+      }
+
+      // Re-allocate / reactivate an existing disabled/invited staff record smoothly
+      const cleanPerms = { ...data.permissions };
+      const { error: reactivateErr } = await admin
+        .from("business_employees")
+        .update({
+          branch_id: data.branchId ?? null,
+          role_title: data.roleTitle,
+          permissions: cleanPerms,
+          status: "active",
+        })
+        .eq("id", existingAssignment.id);
+
+      if (reactivateErr) throw reactivateErr;
+
+      await admin
+        .from("user_roles")
+        .upsert(
+          { user_id: targetUserId, role: "business_employee" },
+          { onConflict: "user_id,role" }
+        );
+
       return NextResponse.json(
-        { error: "This person is already assigned to your business." },
-        { status: 409 }
+        {
+          ok: true,
+          employeeId: existingAssignment.id,
+          reallocated: true,
+        },
+        { status: 200 }
       );
     }
 
@@ -206,6 +250,12 @@ export async function POST(request: Request) {
         phone_e164: data.phone,
       });
       if (profErr) throw profErr;
+    } else if (!existingByPhone?.phone_e164) {
+      // Backfill phone_e164 if the existing user profile lacked it
+      await admin
+        .from("user_profiles")
+        .update({ phone_e164: data.phone })
+        .eq("id", targetUserId);
     }
 
     const { error: roleErr } = await admin

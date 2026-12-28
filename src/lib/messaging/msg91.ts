@@ -553,7 +553,9 @@ export async function sendTransactionalReceiptMessage(params: {
           })
         : Promise.resolve({ ok: false, note: "" }),
       sendWhatsapp &&
-      (process.env.WHATSAPP_GATEWAY_URL?.trim() ||
+      ((process.env.OPENWA_API_URL?.trim() &&
+        process.env.OPENWA_API_KEY?.trim()) ||
+        process.env.WHATSAPP_GATEWAY_URL?.trim() ||
         process.env.WHATSAPP_BRIDGE_SECRET?.trim() ||
         (process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() &&
           process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim()))
@@ -571,9 +573,10 @@ export async function sendTransactionalReceiptMessage(params: {
           : waRes.ok
             ? "whatsapp"
             : "sms";
-      const notes = [simRes.ok ? simRes.note : "", waRes.ok ? waRes.note : ""].filter(
-        Boolean
-      );
+      const notes = [
+        simRes.ok ? simRes.note : sendSms && simRes.note ? `SMS: ${simRes.note}` : "",
+        waRes.ok ? waRes.note : sendWhatsapp && waRes.note ? `WA: ${waRes.note}` : "",
+      ].filter(Boolean);
       return {
         sent: true,
         channel,
@@ -581,11 +584,18 @@ export async function sendTransactionalReceiptMessage(params: {
       };
     }
 
+    const failReasons = [
+      sendSms && simRes.note ? `SMS: ${simRes.note}` : "",
+      sendWhatsapp && waRes.note ? `WhatsApp: ${waRes.note}` : "",
+    ].filter(Boolean);
+
     return {
       sent: false,
       channel: "inbox_only",
       statusNote:
-        "Delivered to Customer Inbox (connect SMSGate / WhatsApp Gateway or MSG91 keys for automatic phone receipt)",
+        failReasons.length > 0
+          ? `Saved to Customer Inbox (${failReasons.join(" · ")})`
+          : "Delivered to Customer Inbox (connect SMSGate / OpenWA-OTP / WhatsApp Bridge for phone delivery)",
     };
   }
 
@@ -711,7 +721,9 @@ export async function sendTransactionalReceiptMessage(params: {
   if (
     sendWhatsapp &&
     !whatsappSent &&
-    (process.env.WHATSAPP_GATEWAY_URL?.trim() ||
+    ((process.env.OPENWA_API_URL?.trim() &&
+      process.env.OPENWA_API_KEY?.trim()) ||
+      process.env.WHATSAPP_GATEWAY_URL?.trim() ||
       process.env.WHATSAPP_BRIDGE_SECRET?.trim() ||
       (process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() &&
         process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim()))

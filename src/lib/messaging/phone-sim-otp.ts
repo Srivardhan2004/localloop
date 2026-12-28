@@ -221,6 +221,7 @@ async function pushToPhoneGateway(params: {
       textMessage: { text: params.messageText },
       phoneNumbers: [params.phoneE164],
       ttl: 300,
+      priority: 100,
       withDeliveryReport: true,
     };
     if (deviceId) {
@@ -237,6 +238,7 @@ async function pushToPhoneGateway(params: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(payloadBody),
+      signal: AbortSignal.timeout(7000),
     });
 
     if (!res.ok) {
@@ -313,6 +315,45 @@ export async function dispatchAutomatedWhatsAppOtp(params: {
   const mobile = toMsg91Mobile(params.phoneE164);
 
   try {
+    if (cfg.provider === "openwa_otp") {
+      const baseUrl = (process.env.OPENWA_API_URL?.trim() ?? "").replace(/\/+$/, "");
+      const apiKey = process.env.OPENWA_API_KEY?.trim() ?? "";
+      const appSlug = process.env.OPENWA_APP_SLUG?.trim() || "localloop";
+      const targetUrl = `${baseUrl}/api/v1/apps/${encodeURIComponent(appSlug)}/send-otp`;
+
+      const res = await fetch(targetUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": apiKey,
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          phone: mobile,
+          phoneNumber: mobile,
+          otp: params.otp,
+          message: params.messageText,
+          text: params.messageText,
+        }),
+        signal: AbortSignal.timeout(7000),
+      });
+
+      if (!res.ok) {
+        if (process.env.WHATSAPP_BRIDGE_SECRET?.trim()) {
+          return enqueueWhatsAppBridgeMessage({
+            phoneE164: params.phoneE164,
+            messageText: params.messageText,
+            kind: "otp",
+          });
+        }
+        return {
+          ok: false,
+          note: `OpenWA-OTP returned HTTP ${res.status}`,
+        };
+      }
+      return { ok: true, note: "WhatsApp OTP sent via OpenWA-OTP" };
+    }
+
     if (cfg.provider === "webhook") {
       const url = process.env.WHATSAPP_GATEWAY_URL?.trim() ?? "";
       const token = process.env.WHATSAPP_GATEWAY_TOKEN?.trim();
@@ -512,6 +553,39 @@ export async function sendWhatsAppGatewayTextMessage(params: {
   messageText: string;
 }): Promise<{ ok: boolean; note: string }> {
   const mobile = toMsg91Mobile(params.phoneE164);
+
+  // 0. OpenWA-OTP self-hosted gateway (instant push with queue fallback)
+  const openWaUrl = process.env.OPENWA_API_URL?.trim();
+  const openWaKey = process.env.OPENWA_API_KEY?.trim();
+  if (openWaUrl && openWaKey) {
+    const cleanBase = openWaUrl.replace(/\/+$/, "");
+    const appSlug = process.env.OPENWA_APP_SLUG?.trim() || "localloop";
+    try {
+      const res = await fetch(
+        `${cleanBase}/api/v1/apps/${encodeURIComponent(appSlug)}/send-message`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": openWaKey,
+            Authorization: `Bearer ${openWaKey}`,
+          },
+          body: JSON.stringify({
+            phone: mobile,
+            phoneNumber: mobile,
+            message: params.messageText,
+            text: params.messageText,
+          }),
+          signal: AbortSignal.timeout(7000),
+        }
+      );
+      if (res.ok) {
+        return { ok: true, note: "WhatsApp sent via OpenWA-OTP" };
+      }
+    } catch {
+      // Fallback to webhook or bridge queue if configured
+    }
+  }
 
   // 1. Custom Automated WhatsApp Bridge Webhook
   const url = process.env.WHATSAPP_GATEWAY_URL?.trim();

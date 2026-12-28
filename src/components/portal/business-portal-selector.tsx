@@ -353,15 +353,18 @@ export function BusinessPortalSelector({
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium">
-                      Your Registered Mobile Number
+                      Staff Registered Mobile Number
                     </label>
                     <Input
                       type="tel"
-                      placeholder="10-digit mobile"
+                      placeholder="10-digit staff mobile"
                       value={staffMobile}
                       onChange={(e) => setStaffMobile(e.target.value)}
                       required
                     />
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Switches cleanly to that staff member&apos;s session after password verification.
+                    </p>
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium">

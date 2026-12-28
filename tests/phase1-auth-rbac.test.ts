@@ -238,9 +238,14 @@ describe("Phase 1: Registration & login input validation", () => {
     const waGw = getWhatsAppOtpGatewayConfig();
     assert.equal(typeof waGw.isConfigured, "boolean");
     assert.ok(
-      ["webhook", "meta_cloud", "msg91", "bridge_queue", "unconfigured"].includes(
-        waGw.provider
-      )
+      [
+        "openwa_otp",
+        "webhook",
+        "meta_cloud",
+        "msg91",
+        "bridge_queue",
+        "unconfigured",
+      ].includes(waGw.provider)
     );
 
     const sampleLogs = Array.from({ length: 25 }, (_, i) => ({

@@ -2,7 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle2, UserPlus } from "lucide-react";
+import {
+  AlertCircle,
+  Ban,
+  CheckCircle2,
+  PauseCircle,
+  RotateCcw,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -18,7 +26,10 @@ export interface EmployeeListItem {
   branch_name: string;
   role_title: string;
   status: "invited" | "active" | "disabled";
-  permissions: EmployeePermissions;
+  permissions: EmployeePermissions & {
+    __blocked?: boolean;
+    __blockReason?: string;
+  };
   full_name: string;
   email: string | null;
   phone_e164: string | null;
@@ -52,7 +63,7 @@ export function EmployeesPanel({
   businessUuid,
   initialEmployees,
   branches,
-  planQuota,
+  planQuota: initialPlanQuota,
   isSuperAdmin = false,
 }: {
   businessIdCode?: string;
@@ -65,6 +76,9 @@ export function EmployeesPanel({
   const router = useRouter();
   const [employees, setEmployees] =
     useState<EmployeeListItem[]>(initialEmployees);
+  const [planQuota, setPlanQuota] = useState<OwnerPlanQuotaSummary | undefined>(
+    initialPlanQuota
+  );
   const [copiedId, setCopiedId] = useState(false);
 
   const [fullName, setFullName] = useState("");
@@ -78,14 +92,20 @@ export function EmployeesPanel({
 
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [roleDrafts, setRoleDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function refreshEmployees() {
     const res = await fetch("/api/vendor/employees");
     if (res.ok) {
-      const data = (await res.json()) as { employees?: EmployeeListItem[] };
+      const data = (await res.json()) as {
+        employees?: EmployeeListItem[];
+        quota?: OwnerPlanQuotaSummary;
+      };
       if (data.employees) setEmployees(data.employees);
+      if (data.quota) setPlanQuota(data.quota);
     }
   }
 
@@ -109,7 +129,10 @@ export function EmployeesPanel({
           permissions,
         }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as {
+        error?: string;
+        reallocated?: boolean;
+      };
       if (!res.ok) {
         setError(data.error ?? "Failed to add employee.");
         return;
@@ -119,7 +142,11 @@ export function EmployeesPanel({
       setPhone("");
       setEmail("");
       setPassword("");
-      setMessage("Staff member added with configured dashboard permissions.");
+      setMessage(
+        data.reallocated
+          ? "Existing user allocated & activated in your staff roster."
+          : "Staff member added with configured branch & permissions."
+      );
       await refreshEmployees();
       router.refresh();
     } catch {
@@ -129,70 +156,83 @@ export function EmployeesPanel({
     }
   }
 
+  async function patchEmployee(
+    emp: EmployeeListItem,
+    payload: Record<string, unknown>,
+    successMsg?: string
+  ) {
+    setBusyId(emp.id);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/vendor/employees/${emp.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = (await res.json()) as {
+        error?: string;
+        employee?: Partial<EmployeeListItem>;
+      };
+      if (!res.ok) {
+        setError(d.error ?? "Failed to update staff member.");
+        return;
+      }
+      if (d.employee) {
+        setEmployees((prev) =>
+          prev.map((item) =>
+            item.id === emp.id ? { ...item, ...d.employee } : item
+          )
+        );
+      }
+      if (successMsg) setMessage(successMsg);
+      await refreshEmployees();
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function togglePermission(
     emp: EmployeeListItem,
     permKey: keyof EmployeePermissions
   ) {
-    setBusyId(emp.id);
-    setError(null);
     const updatedPermissions: EmployeePermissions = {
-      ...emp.permissions,
-      [permKey]: !emp.permissions[permKey],
+      can_bill: Boolean(emp.permissions?.can_bill),
+      can_scan_qr: Boolean(emp.permissions?.can_scan_qr),
+      can_register_customers: Boolean(emp.permissions?.can_register_customers),
+      can_manage_appointments: Boolean(emp.permissions?.can_manage_appointments),
+      can_manage_inventory: Boolean(emp.permissions?.can_manage_inventory),
+      can_view_cost_price: Boolean(emp.permissions?.can_view_cost_price),
+      can_view_reports: Boolean(emp.permissions?.can_view_reports),
+      [permKey]: !emp.permissions?.[permKey],
     };
-
-    try {
-      const res = await fetch(`/api/vendor/employees/${emp.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ permissions: updatedPermissions }),
-      });
-      if (res.ok) {
-        setEmployees((prev) =>
-          prev.map((item) =>
-            item.id === emp.id
-              ? { ...item, permissions: updatedPermissions }
-              : item
-          )
-        );
-      } else {
-        const d = (await res.json()) as { error?: string };
-        setError(d.error ?? "Failed to update permission.");
-      }
-    } finally {
-      setBusyId(null);
-    }
+    await patchEmployee(emp, { permissions: updatedPermissions });
   }
 
-  async function setEmployeeStatus(
-    emp: EmployeeListItem,
-    nextStatus: "active" | "disabled"
-  ) {
+  async function handleDeleteEmployee(emp: EmployeeListItem) {
     setBusyId(emp.id);
     setError(null);
+    setMessage(null);
     try {
       const res = await fetch(`/api/vendor/employees/${emp.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
+        method: "DELETE",
       });
-      if (res.ok) {
-        setEmployees((prev) =>
-          prev.map((item) =>
-            item.id === emp.id ? { ...item, status: nextStatus } : item
-          )
-        );
-      } else {
-        const d = (await res.json()) as { error?: string };
-        setError(d.error ?? "Failed to update staff status.");
+      const d = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setError(d.error ?? "Could not delete staff member.");
+        return;
       }
+      setConfirmDeleteId(null);
+      setEmployees((prev) => prev.filter((item) => item.id !== emp.id));
+      setMessage(`${emp.full_name} permanently removed from staff roster.`);
+      await refreshEmployees();
+      router.refresh();
+    } catch {
+      setError("Network error deleting staff member.");
     } finally {
       setBusyId(null);
     }
-  }
-
-  async function toggleStatus(emp: EmployeeListItem) {
-    const nextStatus = emp.status === "active" ? "disabled" : "active";
-    await setEmployeeStatus(emp, nextStatus);
   }
 
   const pendingStaff = employees.filter((e) => e.status === "invited");
@@ -212,7 +252,7 @@ export function EmployeesPanel({
                   {planQuota.totalStaffCount} /{" "}
                   {isSuperAdmin ? "∞" : planQuota.maxStaff}
                 </strong>{" "}
-                staff across{" "}
+                active staff across{" "}
                 <strong className="text-white">
                   {planQuota.businessCount} /{" "}
                   {isSuperAdmin ? "∞" : planQuota.maxBusinesses}
@@ -240,7 +280,7 @@ export function EmployeesPanel({
                 Your Business ID for Staff Login
               </p>
               <p className="text-slate-600 dark:text-slate-300">
-                Share this Business ID with staff so they can request access from
+                Share this Business ID with staff so they can sign in from
                 Business Portal → Staff:{" "}
                 <code className="rounded bg-white px-2 py-0.5 font-bold text-indigo-700 dark:bg-slate-900 dark:text-indigo-300">
                   {businessIdCode}
@@ -278,8 +318,8 @@ export function EmployeesPanel({
               Pending Staff Approval Requests ({pendingStaff.length})
             </h2>
             <p className="text-xs text-amber-800 dark:text-amber-300">
-              New staff members who entered your Business ID are waiting here for
-              your approval.
+              New staff members who entered your Business ID are waiting here
+              for your approval.
             </p>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -294,11 +334,17 @@ export function EmployeesPanel({
                     {emp.role_title} · {emp.phone_e164} · {emp.email}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
                     disabled={busyId === emp.id}
-                    onClick={() => setEmployeeStatus(emp, "active")}
+                    onClick={() =>
+                      patchEmployee(
+                        emp,
+                        { accessAction: "activate" },
+                        `${emp.full_name} approved and activated.`
+                      )
+                    }
                   >
                     Approve Staff
                   </Button>
@@ -306,9 +352,23 @@ export function EmployeesPanel({
                     size="sm"
                     variant="outline"
                     disabled={busyId === emp.id}
-                    onClick={() => setEmployeeStatus(emp, "disabled")}
+                    onClick={() =>
+                      patchEmployee(
+                        emp,
+                        { accessAction: "block" },
+                        `${emp.full_name} blocked.`
+                      )
+                    }
                   >
-                    Reject / Remove
+                    Block
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busyId === emp.id}
+                    onClick={() => void handleDeleteEmployee(emp)}
+                  >
+                    Delete
                   </Button>
                 </div>
               </div>
@@ -331,13 +391,13 @@ export function EmployeesPanel({
         </div>
       )}
 
-      {/* Invite / Create Employee Form */}
+      {/* Allocate / Add Staff Form */}
       <Card>
         <CardHeader>
-          <h2 className="font-semibold">Add Staff Member</h2>
+          <h2 className="font-semibold">Add or Allocate Staff Member</h2>
           <p className="text-xs text-slate-500">
-            Staff sign in to the Employee Dashboard with only the permissions you
-            enable below.
+            Create a new staff account or allocate an existing LocalLoop mobile
+            user to a branch &amp; role.
           </p>
         </CardHeader>
         <CardContent>
@@ -374,7 +434,7 @@ export function EmployeesPanel({
                 required
               />
               <Input
-                placeholder="Role title (e.g. Cashier / Stylist)"
+                placeholder="Role title (e.g. Cashier / Cleaner)"
                 value={roleTitle}
                 onChange={(e) => setRoleTitle(e.target.value)}
                 required
@@ -401,7 +461,7 @@ export function EmployeesPanel({
                 {PERMISSION_LABELS.map((item) => (
                   <label
                     key={item.key}
-                    className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-800 cursor-pointer"
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-800"
                   >
                     <input
                       type="checkbox"
@@ -421,7 +481,7 @@ export function EmployeesPanel({
 
             <Button type="submit" disabled={submitting}>
               <UserPlus className="h-4 w-4" />
-              {submitting ? "Adding Staff..." : "Add Employee Account"}
+              {submitting ? "Allocating Staff..." : "Add / Allocate Employee"}
             </Button>
           </form>
         </CardContent>
@@ -432,7 +492,8 @@ export function EmployeesPanel({
         <CardHeader>
           <h2 className="font-semibold">Staff Roster ({employees.length})</h2>
           <p className="text-xs text-slate-500">
-            Click any permission pill to toggle access immediately
+            Re-allocate branches/roles, temporarily disable, block, delete, or
+            toggle permissions immediately.
           </p>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -442,60 +503,231 @@ export function EmployeesPanel({
               stylists, or wash technicians.
             </p>
           ) : (
-            employees.map((emp) => (
-              <div
-                key={emp.id}
-                className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold">{emp.full_name}</span>
-                      <Badge variant="default">{emp.role_title}</Badge>
-                      <Badge
-                        variant={emp.status === "active" ? "success" : "danger"}
-                      >
-                        {emp.status}
-                      </Badge>
+            employees.map((emp) => {
+              const isBlocked = Boolean(emp.permissions?.__blocked);
+              const isTempDisabled = emp.status === "disabled" && !isBlocked;
+              const statusLabel = isBlocked
+                ? "Blocked"
+                : isTempDisabled
+                  ? "Temp Disabled"
+                  : emp.status === "invited"
+                    ? "Pending Approval"
+                    : "Active";
+
+              const roleDraft = roleDrafts[emp.id] ?? emp.role_title;
+
+              return (
+                <div
+                  key={emp.id}
+                  className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold">{emp.full_name}</span>
+                        <Badge variant="default">{emp.role_title}</Badge>
+                        <Badge
+                          variant={
+                            emp.status === "active"
+                              ? "success"
+                              : isTempDisabled
+                                ? "warning"
+                                : "danger"
+                          }
+                        >
+                          {statusLabel}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        {emp.email} · {emp.phone_e164} · Branch:{" "}
+                        {emp.branch_name}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-500">
-                      {emp.email} · {emp.phone_e164} · Branch: {emp.branch_name}
-                    </p>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {emp.status === "active" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busyId === emp.id}
+                          onClick={() =>
+                            patchEmployee(
+                              emp,
+                              { accessAction: "temp_disable" },
+                              `${emp.full_name} temporarily disabled.`
+                            )
+                          }
+                        >
+                          <PauseCircle className="h-3.5 w-3.5" />
+                          Temp Disable
+                        </Button>
+                      )}
+
+                      {isTempDisabled && (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          disabled={busyId === emp.id}
+                          onClick={() =>
+                            patchEmployee(
+                              emp,
+                              { accessAction: "activate" },
+                              `${emp.full_name} reactivated.`
+                            )
+                          }
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reactivate
+                        </Button>
+                      )}
+
+                      {isBlocked ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={busyId === emp.id}
+                          onClick={() =>
+                            patchEmployee(
+                              emp,
+                              { accessAction: "unblock" },
+                              `${emp.full_name} unblocked and activated.`
+                            )
+                          }
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Unblock
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busyId === emp.id}
+                          onClick={() =>
+                            patchEmployee(
+                              emp,
+                              { accessAction: "block" },
+                              `${emp.full_name} blocked from accessing this business.`
+                            )
+                          }
+                        >
+                          <Ban className="h-3.5 w-3.5 text-rose-400" />
+                          Block
+                        </Button>
+                      )}
+
+                      {confirmDeleteId === emp.id ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={busyId === emp.id}
+                            onClick={() => void handleDeleteEmployee(emp)}
+                          >
+                            Confirm Delete
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busyId === emp.id}
+                          onClick={() => setConfirmDeleteId(emp.id)}
+                          aria-label="Delete staff member"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                          Delete
+                        </Button>
+                      )}
+                    </div>
                   </div>
 
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busyId === emp.id}
-                    onClick={() => toggleStatus(emp)}
-                  >
-                    {emp.status === "active" ? "Disable Access" : "Activate"}
-                  </Button>
-                </div>
+                  {/* Branch & Role Allocation Controls */}
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200/60 bg-slate-50/40 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/50">
+                    <span className="font-medium text-slate-500">
+                      Allocate Branch:
+                    </span>
+                    <select
+                      value={emp.branch_id ?? ""}
+                      disabled={busyId === emp.id}
+                      onChange={(e) =>
+                        void patchEmployee(
+                          emp,
+                          { branchId: e.target.value || null },
+                          `Branch allocation updated for ${emp.full_name}.`
+                        )
+                      }
+                      className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                    >
+                      <option value="">All Branches</option>
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
 
-                <div className="flex flex-wrap gap-2">
-                  {PERMISSION_LABELS.map((perm) => {
-                    const active = Boolean(emp.permissions?.[perm.key]);
-                    return (
-                      <button
-                        key={perm.key}
-                        type="button"
+                    <span className="ml-2 font-medium text-slate-500">
+                      Role:
+                    </span>
+                    <Input
+                      value={roleDraft}
+                      onChange={(e) =>
+                        setRoleDrafts((prev) => ({
+                          ...prev,
+                          [emp.id]: e.target.value,
+                        }))
+                      }
+                      className="h-8 w-36 text-xs"
+                    />
+                    {roleDraft.trim() && roleDraft.trim() !== emp.role_title && (
+                      <Button
+                        size="sm"
+                        variant="outline"
                         disabled={busyId === emp.id}
-                        onClick={() => togglePermission(emp, perm.key)}
-                        className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                          active
-                            ? "border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                            : "border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-900"
-                        }`}
+                        onClick={() =>
+                          void patchEmployee(
+                            emp,
+                            { roleTitle: roleDraft.trim() },
+                            `Role updated to ${roleDraft.trim()}.`
+                          )
+                        }
                       >
-                        {active ? "✓ " : "✕ "}
-                        {perm.label}
-                      </button>
-                    );
-                  })}
+                        Save Role
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {PERMISSION_LABELS.map((perm) => {
+                      const active = Boolean(emp.permissions?.[perm.key]);
+                      return (
+                        <button
+                          key={perm.key}
+                          type="button"
+                          disabled={busyId === emp.id}
+                          onClick={() => togglePermission(emp, perm.key)}
+                          className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            active
+                              ? "border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                              : "border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-900"
+                          }`}
+                        >
+                          {active ? "✓ " : "✕ "}
+                          {perm.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </CardContent>
       </Card>

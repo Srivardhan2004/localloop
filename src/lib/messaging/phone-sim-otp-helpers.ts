@@ -11,7 +11,13 @@ export interface PhoneSimGatewayConfig {
 
 export interface WhatsAppOtpGatewayConfig {
   isConfigured: boolean;
-  provider: "webhook" | "meta_cloud" | "msg91" | "bridge_queue" | "unconfigured";
+  provider:
+    | "openwa_otp"
+    | "webhook"
+    | "meta_cloud"
+    | "msg91"
+    | "bridge_queue"
+    | "unconfigured";
   label: string;
 }
 
@@ -51,6 +57,17 @@ export function getPhoneSimGatewayConfig(): PhoneSimGatewayConfig {
 }
 
 export function getWhatsAppOtpGatewayConfig(): WhatsAppOtpGatewayConfig {
+  if (
+    process.env.OPENWA_API_URL?.trim() &&
+    process.env.OPENWA_API_KEY?.trim()
+  ) {
+    return {
+      isConfigured: true,
+      provider: "openwa_otp",
+      label: "OpenWA-OTP WhatsApp Gateway",
+    };
+  }
+
   if (process.env.WHATSAPP_GATEWAY_URL?.trim()) {
     return {
       isConfigured: true,

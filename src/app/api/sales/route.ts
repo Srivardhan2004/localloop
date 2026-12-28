@@ -684,16 +684,34 @@ export async function POST(request: Request) {
 
   if (d.customerPhone && d.sendReceiptNotification) {
     try {
-      receiptDelivery = await sendTransactionalReceiptMessage({
-        phoneE164: d.customerPhone,
-        customerName: d.customerName || "Customer",
-        businessName: access.actor.businessName,
-        billNumber: sale.bill_number,
-        totalAmount: totals.totalAmount,
-        discountAmount: totals.discountAmount,
-        paymentMethod: d.paymentMethod,
-        receiptUrl,
-      });
+      receiptDelivery = await Promise.race([
+        sendTransactionalReceiptMessage({
+          phoneE164: d.customerPhone,
+          customerName: d.customerName || "Customer",
+          businessName: access.actor.businessName,
+          billNumber: sale.bill_number,
+          totalAmount: totals.totalAmount,
+          discountAmount: totals.discountAmount,
+          paymentMethod: d.paymentMethod,
+          receiptUrl,
+        }),
+        new Promise<{
+          sent: boolean;
+          channel: "inbox_only";
+          statusNote: string;
+        }>((resolve) =>
+          setTimeout(
+            () =>
+              resolve({
+                sent: false,
+                channel: "inbox_only",
+                statusNote:
+                  "Gateway timed out (>6.5s) — retry Send SMS + WhatsApp on receipt",
+              }),
+            6500
+          )
+        ),
+      ]);
     } catch {
       // Non-blocking fallback
     }

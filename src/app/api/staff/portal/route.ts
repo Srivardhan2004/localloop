@@ -8,7 +8,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const staffPortalSchema = z.object({
-  businessId: z.string().trim().min(2, "Enter the Business ID given by your Business Owner."),
+  businessId: z
+    .string()
+    .trim()
+    .min(2, "Enter the Business ID given by your Business Owner."),
   mobile: z
     .string()
     .trim()
@@ -16,16 +19,13 @@ const staffPortalSchema = z.object({
     .refine((v): v is string => v !== null, {
       message: "Enter a valid 10-digit Indian mobile number.",
     }),
-  password: z.string().min(8, "Enter your account password (minimum 8 characters)."),
+  password: z
+    .string()
+    .min(8, "Enter your account password (minimum 8 characters)."),
   roleTitle: z.string().trim().max(60).optional().default("Staff Member"),
 });
 
 export async function POST(request: Request) {
-  const ctx = await getCurrentUserContext();
-  if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   let body: unknown;
   try {
     body = await request.json();
@@ -42,9 +42,14 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const isSuperAdmin = isAuthorizedSuperAdminIdentity(ctx.email, ctx.phoneE164);
+  const ctx = await getCurrentUserContext();
+  const admin = createAdminClient();
 
-  if (isSuperAdmin) {
+  if (
+    ctx &&
+    isAuthorizedSuperAdminIdentity(ctx.email, ctx.phoneE164) &&
+    (!ctx.phoneE164 || ctx.phoneE164 === d.mobile)
+  ) {
     return NextResponse.json({
       ok: true,
       status: "active",
@@ -53,40 +58,64 @@ export async function POST(request: Request) {
     });
   }
 
-  // Verify user's registered mobile number matches
-  if (ctx.phoneE164 && ctx.phoneE164 !== d.mobile) {
+  // Look up the exact staff user by mobile number so staff can sign in seamlessly
+  // even if the owner or another account was previously logged in on this device.
+  let { data: staffProfile } = await admin
+    .from("user_profiles")
+    .select("id, full_name, email, phone_e164, is_active")
+    .eq("phone_e164", d.mobile)
+    .maybeSingle();
+
+  // Backfill phone_e164 if signed-in user lacked phone_e164 on user_profiles
+  if (!staffProfile && ctx?.email && !ctx.phoneE164) {
+    await admin
+      .from("user_profiles")
+      .update({ phone_e164: d.mobile })
+      .eq("id", ctx.userId);
+    staffProfile = {
+      id: ctx.userId,
+      full_name: ctx.fullName,
+      email: ctx.email,
+      phone_e164: d.mobile,
+      is_active: true,
+    };
+  }
+
+  if (!staffProfile?.email) {
     return NextResponse.json(
       {
         error:
-          "Mobile number does not match your signed-in LocalLoop account.",
+          "No LocalLoop account is registered with that mobile number. Ask your Business Owner to add you in Staff & Permissions, or register an account first.",
+      },
+      { status: 404 }
+    );
+  }
+
+  if (staffProfile.is_active === false) {
+    return NextResponse.json(
+      {
+        error:
+          "This account is suspended. Contact your Business Owner or Super Admin.",
       },
       { status: 403 }
     );
   }
 
-  // Re-verify password before opening or requesting staff portal
-  if (!ctx.email) {
-    return NextResponse.json(
-      { error: "Account email missing for password check." },
-      { status: 400 }
-    );
-  }
-
+  // Verify the entered password against the staff profile's email and switch session cleanly
   const supabase = await createClient();
   const { error: pwdErr } = await supabase.auth.signInWithPassword({
-    email: ctx.email,
+    email: staffProfile.email,
     password: d.password,
   });
 
   if (pwdErr) {
     return NextResponse.json(
-      { error: "Invalid password. Please verify your password and try again." },
+      { error: "Invalid password for this mobile number. Please try again." },
       { status: 401 }
     );
   }
 
   // Resolve target business by UUID OR Business ID slug
-  const admin = createAdminClient();
   const isUuid =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       d.businessId
@@ -95,7 +124,10 @@ export async function POST(request: Request) {
   const { data: targetBusiness } = await admin
     .from("businesses")
     .select("id, owner_id, name, slug, is_active")
-    .eq(isUuid ? "id" : "slug", isUuid ? d.businessId : d.businessId.toLowerCase())
+    .eq(
+      isUuid ? "id" : "slug",
+      isUuid ? d.businessId : d.businessId.toLowerCase()
+    )
     .maybeSingle();
 
   if (!targetBusiness) {
@@ -110,18 +142,34 @@ export async function POST(request: Request) {
 
   const { data: existingEmp } = await admin
     .from("business_employees")
-    .select("id, status, role_title")
+    .select("id, status, role_title, permissions")
     .eq("business_id", targetBusiness.id)
-    .eq("user_id", ctx.userId)
+    .eq("user_id", staffProfile.id)
     .maybeSingle();
 
   if (existingEmp) {
+    const perms =
+      existingEmp.permissions && typeof existingEmp.permissions === "object"
+        ? (existingEmp.permissions as Record<string, unknown>)
+        : {};
+
+    if (perms.__blocked === true) {
+      return NextResponse.json(
+        {
+          ok: false,
+          status: "blocked",
+          error: `Access blocked: You have been blocked from ${targetBusiness.name} by the Business Owner.${typeof perms.__blockReason === "string" && perms.__blockReason ? ` Reason: ${perms.__blockReason}` : ""}`,
+        },
+        { status: 403 }
+      );
+    }
+
     if (existingEmp.status === "disabled") {
       return NextResponse.json(
         {
           ok: false,
           status: "disabled",
-          error: `Error: You are no longer a member of business staff for ${targetBusiness.name}. Ask the business owner if access was disabled.`,
+          error: `Temporarily disabled: Your staff access for ${targetBusiness.name} is paused by the Business Owner. Ask them to reactivate your access.`,
         },
         { status: 403 }
       );
@@ -139,7 +187,7 @@ export async function POST(request: Request) {
     await admin
       .from("user_roles")
       .upsert(
-        { user_id: ctx.userId, role: "business_employee" },
+        { user_id: staffProfile.id, role: "business_employee" },
         { onConflict: "user_id,role" }
       );
 
@@ -148,7 +196,7 @@ export async function POST(request: Request) {
       status: "active",
       businessName: targetBusiness.name,
       redirectTo: "/employee",
-      message: `Welcome back to ${targetBusiness.name}! Opening Staff Dashboard...`,
+      message: `Welcome back, ${staffProfile.full_name}! Opening ${targetBusiness.name} Staff Dashboard...`,
     });
   }
 
@@ -165,7 +213,7 @@ export async function POST(request: Request) {
 
   const { error: insertErr } = await admin.from("business_employees").insert({
     business_id: targetBusiness.id,
-    user_id: ctx.userId,
+    user_id: staffProfile.id,
     role_title: d.roleTitle || "Staff Member",
     status: "invited",
     permissions: {
@@ -190,26 +238,22 @@ export async function POST(request: Request) {
     admin
       .from("user_roles")
       .upsert(
-        { user_id: ctx.userId, role: "business_employee" },
+        { user_id: staffProfile.id, role: "business_employee" },
         { onConflict: "user_id,role" }
       ),
     admin.from("audit_logs").insert({
-      actor_user_id: ctx.userId,
+      actor_user_id: staffProfile.id,
       business_id: targetBusiness.id,
       action: "employee.join_requested",
       entity_type: "business_employee",
-      entity_id: ctx.userId,
-      metadata: { role_title: d.roleTitle || "Staff Member" },
+      metadata: { mobile: d.mobile, role_title: d.roleTitle },
     }),
   ]);
 
-  return NextResponse.json(
-    {
-      ok: true,
-      status: "pending",
-      businessName: targetBusiness.name,
-      message: `Request sent! Waiting for approval from ${targetBusiness.name}'s Business Owner on their dashboard.`,
-    },
-    { status: 202 }
-  );
+  return NextResponse.json({
+    ok: true,
+    status: "pending",
+    businessName: targetBusiness.name,
+    message: `Staff request sent to ${targetBusiness.name}! Wait for the Business Owner to approve you on their dashboard.`,
+  });
 }
