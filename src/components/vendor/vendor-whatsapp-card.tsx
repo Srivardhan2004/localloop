@@ -62,6 +62,11 @@ export function VendorWhatsAppCard() {
   const [saving, setSaving] = useState(false);
   const [pairingBusy, setPairingBusy] = useState(false);
   const [pairingCode, setPairingCode] = useState<string | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [bridgeUrl, setBridgeUrl] = useState("http://localhost:4040");
+  const [bridgeSecretInput, setBridgeSecretInput] = useState("");
+  const [liveBridgeConnected, setLiveBridgeConnected] = useState(false);
+  const [liveBridgeUser, setLiveBridgeUser] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -140,25 +145,101 @@ export function VendorWhatsAppCard() {
     }
   }
 
+  async function pollDirectBridgeQr() {
+    if (!data?.businessId) return;
+    setPairingBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const base = bridgeUrl.trim().replace(/\/+$/, "");
+      const headers: Record<string, string> = {};
+      if (bridgeSecretInput.trim()) {
+        headers["x-api-key"] = bridgeSecretInput.trim();
+        headers.Authorization = `Bearer ${bridgeSecretInput.trim()}`;
+      }
+      // Wake vendor session cleanly via bridge /api/v1/vendors/:vendorId/status
+      const res = await fetch(
+        `${base}/api/v1/vendors/${encodeURIComponent(data.businessId)}/status?init=1`,
+        { headers }
+      );
+      if (!res.ok) {
+        throw new Error(`Bridge returned HTTP ${res.status}`);
+      }
+      const st = (await res.json()) as {
+        connected?: boolean;
+        user?: string | null;
+        qrDataUrl?: string | null;
+        pairingCode?: string | null;
+      };
+      setLiveBridgeConnected(Boolean(st.connected));
+      setLiveBridgeUser(st.user ?? null);
+      setQrDataUrl(st.qrDataUrl ?? null);
+      if (st.pairingCode) setPairingCode(st.pairingCode);
+      setNotice(
+        st.connected
+          ? `Connected on WhatsApp (${st.user || vendorPhone})! Receipts & Offers will send from your shop number.`
+          : st.qrDataUrl
+            ? "Scan this QR code in WhatsApp (or WhatsApp Business) → Linked Devices → Link a Device."
+            : "Initializing WhatsApp QR session on your Central Backend... click Check / Refresh QR in 2 seconds."
+      );
+    } catch {
+      setError(
+        `Could not reach Central WhatsApp Backend at ${bridgeUrl}. Start localloop-messaging-bridge on your Desktop or Mobile (Termux) and retry.`
+      );
+    } finally {
+      setPairingBusy(false);
+    }
+  }
+
   async function handleRequestPairing() {
     setPairingBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch("/api/vendor/whatsapp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: vendorPhone }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setError(json.error ?? "Failed to generate pairing code.");
+      // 1. Try Vercel-configured cloud bridge first if OPENWA_API_URL exists
+      if (data?.openWaUrlConfigured) {
+        const res = await fetch("/api/vendor/whatsapp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: vendorPhone }),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          setError(json.error ?? "Failed to generate pairing code.");
+          return;
+        }
+        setPairingCode(json.code);
+        setNotice("Enter this 8-digit code inside WhatsApp (or WhatsApp Business) -> Linked Devices -> Link with phone number instead.");
         return;
       }
-      setPairingCode(json.code);
-      setNotice("Enter this 8-digit code inside WhatsApp -> Linked Devices -> Link with phone number instead.");
+
+      // 2. Otherwise connect directly from browser to Vendor's Desktop / Mobile Bridge
+      if (!data?.businessId) return;
+      const base = bridgeUrl.trim().replace(/\/+$/, "");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (bridgeSecretInput.trim()) {
+        headers["x-api-key"] = bridgeSecretInput.trim();
+        headers.Authorization = `Bearer ${bridgeSecretInput.trim()}`;
+      }
+      const directRes = await fetch(
+        `${base}/api/v1/vendors/${encodeURIComponent(data.businessId)}/pair`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ phone: vendorPhone }),
+        }
+      );
+      const directJson = await directRes.json();
+      if (!directRes.ok) {
+        setError(directJson.error ?? "Bridge pairing failed (check Bridge Secret if set).");
+        return;
+      }
+      setPairingCode(directJson.code);
+      setNotice("Enter this 8-digit code inside WhatsApp (or WhatsApp Business) → Linked Devices → Link with phone number instead.");
     } catch {
-      setError("Network error requesting pairing code.");
+      setError(
+        `Could not reach Central WhatsApp Backend at ${bridgeUrl}. Start localloop-messaging-bridge on Desktop/Mobile first.`
+      );
     } finally {
       setPairingBusy(false);
     }
@@ -176,6 +257,7 @@ export function VendorWhatsAppCard() {
             {data && (
               <Badge
                 variant={
+                  liveBridgeConnected ||
                   data.config.connectionStatus === "connected" ||
                   data.config.hasCloudAccessToken
                     ? "success"
@@ -184,8 +266,8 @@ export function VendorWhatsAppCard() {
               >
                 {mode === "vendor_cloud_api" && data.config.hasCloudAccessToken
                   ? "Cloud API Ready"
-                  : data.config.connectionStatus === "connected"
-                    ? "Vendor Session Connected"
+                  : liveBridgeConnected || data.config.connectionStatus === "connected"
+                    ? `Connected${liveBridgeUser ? ` (${liveBridgeUser.split(":")[0]})` : ""}`
                     : mode === "platform_bridge"
                       ? "Platform Default"
                       : "Needs Linking"}
@@ -234,13 +316,34 @@ export function VendorWhatsAppCard() {
             {mode === "vendor_linked" ? (
               <div className="space-y-3 rounded-xl border border-pink-500/25 bg-[#120420] p-3.5">
                 <p className="font-semibold text-white">
-                  Option A · Keep Your Own WhatsApp Connected (Zero Meta Fee)
+                  Option A · Connect Your Own WhatsApp or WhatsApp Business App (₹0)
                 </p>
                 <p className="text-[#cbb8e6]">
-                  Your session stays connected idle on the messaging backend (isolated to Vendor ID{" "}
-                  <code className="text-pink-300">{data?.businessId || "..."}</code>) — never disconnected per bill.
+                  Works with both <strong>WhatsApp Business App</strong> &amp; <strong>Normal WhatsApp</strong>! Your device stays connected idle on your Desktop/Mobile Central WhatsApp Backend (Vendor ID:{" "}
+                  <code className="text-pink-300">{data?.businessId || "..."}</code>).
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block font-medium text-[#dfd2f2]">
+                      Central Bridge URL (Desktop / Mobile)
+                    </label>
+                    <Input
+                      placeholder="http://localhost:4040"
+                      value={bridgeUrl}
+                      onChange={(e) => setBridgeUrl(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#dfd2f2]">
+                      Bridge Secret / API Key
+                    </label>
+                    <Input
+                      type="password"
+                      placeholder="WHATSAPP_BRIDGE_SECRET"
+                      value={bridgeSecretInput}
+                      onChange={(e) => setBridgeSecretInput(e.target.value)}
+                    />
+                  </div>
                   <div>
                     <label className="mb-1 block font-medium text-[#dfd2f2]">
                       Shop&apos;s WhatsApp Mobile Number
@@ -252,7 +355,7 @@ export function VendorWhatsAppCard() {
                       onChange={(e) => setVendorPhone(e.target.value)}
                     />
                   </div>
-                  <div className="flex items-end gap-2">
+                  <div className="flex flex-wrap items-end gap-2">
                     <Button
                       type="button"
                       size="sm"
@@ -261,7 +364,16 @@ export function VendorWhatsAppCard() {
                       onClick={() => void handleRequestPairing()}
                     >
                       <KeyRound className="h-3.5 w-3.5" />
-                      {pairingBusy ? "Generating..." : "Get 8-Digit Pairing Code"}
+                      {pairingBusy ? "Generating..." : "8-Digit Code"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={pairingBusy}
+                      onClick={() => void pollDirectBridgeQr()}
+                    >
+                      Check / Show QR
                     </Button>
                     {data?.businessId && (
                       <Button
@@ -284,6 +396,20 @@ export function VendorWhatsAppCard() {
                     )}
                   </div>
                 </div>
+                {qrDataUrl && !liveBridgeConnected && (
+                  <div className="flex flex-col items-center rounded-xl border border-pink-500/35 bg-[#19082d] p-4">
+                    <p className="mb-2 text-[11px] text-pink-200">
+                      Scan with WhatsApp or WhatsApp Business App (Linked Devices):
+                    </p>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={qrDataUrl}
+                      alt="Vendor WhatsApp QR"
+                      data-qr-surface="white"
+                      className="h-44 w-44 rounded-xl bg-white p-2"
+                    />
+                  </div>
+                )}
                 {pairingCode && (
                   <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 p-3 text-center">
                     <p className="text-[11px] text-emerald-200">

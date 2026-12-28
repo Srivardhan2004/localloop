@@ -682,6 +682,21 @@ export async function POST(request: Request) {
     }
   }
 
+  const itemsSummary = preparedLines
+    .slice(0, 4)
+    .map(
+      (l) =>
+        `${l.itemName} x${l.quantity} (₹${Math.round(l.quantity * l.unitPrice * 100) / 100})`
+    )
+    .join(", ")
+    .concat(preparedLines.length > 4 ? ` +${preparedLines.length - 4} more` : "");
+
+  const loyaltyText = loyaltySummary?.credited
+    ? `Loyalty credited!${(loyaltySummary.rewardsUnlocked ?? 0) > 0 ? ` (+${loyaltySummary.rewardsUnlocked} reward unlocked)` : ""}`
+    : appliedReward
+      ? `Redeemed reward: ${appliedReward.title}`
+      : "";
+
   if (d.customerPhone && d.sendReceiptNotification) {
     try {
       receiptDelivery = await Promise.race([
@@ -695,6 +710,8 @@ export async function POST(request: Request) {
           discountAmount: totals.discountAmount,
           paymentMethod: d.paymentMethod,
           receiptUrl,
+          itemsSummary,
+          loyaltyText,
         }),
         new Promise<{
           sent: boolean;

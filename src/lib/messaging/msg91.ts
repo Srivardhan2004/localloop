@@ -367,8 +367,12 @@ export async function dispatchMsg91SmsCampaign(params: {
   };
 }
 
-/** Dispatches bulk WhatsApp template alerts using MSG91 WhatsApp v5 Bulk API. */
+/**
+ * Dispatches bulk WhatsApp offer/alert campaigns via MSG91 OR the vendor's own
+ * connected WhatsApp session (Option A linked device / Option B Cloud API).
+ */
 export async function dispatchMsg91WhatsAppCampaign(params: {
+  businessId?: string;
   recipients: readonly Msg91CampaignRecipient[];
   businessName: string;
   title: string;
@@ -379,10 +383,38 @@ export async function dispatchMsg91WhatsAppCampaign(params: {
   const templateName = process.env.MSG91_WHATSAPP_TEMPLATE_NAME?.trim();
 
   if (!authkey || !integratedNumber || !templateName) {
+    if (params.businessId) {
+      let queuedOrSent = 0;
+      let lastNote = "";
+      for (const r of params.recipients) {
+        const res = await dispatchVendorWhatsAppInvoice({
+          vendorId: params.businessId,
+          billId: `OFFER-${Date.now()}-${r.phone_e164.slice(-4)}`,
+          customerName: r.full_name,
+          customerPhoneE164: r.phone_e164,
+          invoiceUrl: process.env.NEXT_PUBLIC_APP_URL || "https://localloop-two-red.vercel.app/customer",
+          messageText: r.renderedMessage,
+          consentGranted: true,
+          forceResend: true,
+          allowPlatformFallback: true,
+        });
+        if (res.sent) {
+          queuedOrSent += 1;
+          lastNote = res.note;
+        }
+      }
+      if (queuedOrSent > 0) {
+        return {
+          dispatched: true,
+          statusNote: `Sent ${queuedOrSent}/${params.recipients.length} WhatsApp offer(s) via ${lastNote || "Vendor WhatsApp"} + Customer Inbox`,
+        };
+      }
+    }
+
     return {
       dispatched: false,
       statusNote:
-        "Delivered to LocalLoop Customer Inbox (set MSG91_AUTH_KEY, MSG91_WHATSAPP_NUMBER & MSG91_WHATSAPP_TEMPLATE_NAME for live WhatsApp)",
+        "Delivered to LocalLoop Customer Inbox (connect Vendor WhatsApp in /vendor/settings or configure MSG91 WhatsApp for live WhatsApp)",
     };
   }
 
@@ -525,6 +557,8 @@ export async function sendTransactionalReceiptMessage(params: {
   discountAmount: number;
   paymentMethod: string;
   receiptUrl: string;
+  itemsSummary?: string;
+  loyaltyText?: string;
   consentGranted?: boolean;
   forceResend?: boolean;
   channels?: { sms?: boolean; whatsapp?: boolean };
@@ -539,6 +573,16 @@ export async function sendTransactionalReceiptMessage(params: {
       ? ` (Saved ₹${params.discountAmount.toLocaleString("en-IN")})`
       : "";
   const summaryText = `Bill ${params.billNumber} at ${params.businessName}: Paid ${amountLabel} via ${params.paymentMethod.toUpperCase()}${savingsSuffix}. Receipt: ${params.receiptUrl}`;
+  const whatsappText = [
+    `*${params.businessName}* · Bill *${params.billNumber}*`,
+    `Customer: ${params.customerName || "Customer"} (${params.phoneE164})`,
+    params.itemsSummary ? `Items: ${params.itemsSummary}` : "",
+    `Total Paid: ${amountLabel} via ${params.paymentMethod.toUpperCase()}${savingsSuffix}`,
+    params.loyaltyText ? `Loyalty: ${params.loyaltyText}` : "",
+    `Digital Receipt: ${params.receiptUrl}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   if (!sendSms && !sendWhatsapp) {
     return {
@@ -557,7 +601,7 @@ export async function sendTransactionalReceiptMessage(params: {
         customerName: params.customerName,
         customerPhoneE164: params.phoneE164,
         invoiceUrl: params.receiptUrl,
-        messageText: summaryText,
+        messageText: whatsappText,
         consentGranted: params.consentGranted,
         forceResend: params.forceResend,
         allowPlatformFallback: false,
@@ -577,7 +621,7 @@ export async function sendTransactionalReceiptMessage(params: {
     ) {
       return sendWhatsAppGatewayTextMessage({
         phoneE164: params.phoneE164,
-        messageText: summaryText,
+        messageText: whatsappText,
         vendorId: params.businessId ?? null,
         billId: params.billNumber,
       });

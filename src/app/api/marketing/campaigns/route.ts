@@ -287,6 +287,7 @@ export async function POST(request: Request) {
     providerNote = smsResult.statusNote;
   } else if (d.channel === "whatsapp") {
     const waResult = await dispatchMsg91WhatsAppCampaign({
+      businessId: auth.businessId,
       recipients: renderedRecipients.map(({ recipient, rendered }) => ({
         full_name: recipient.full_name,
         phone_e164: recipient.phone_e164,

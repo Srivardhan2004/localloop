@@ -67,6 +67,19 @@ export async function POST(
     );
   }
 
+  const { data: saleItems } = await admin
+    .from("sale_items")
+    .select("item_name, quantity, line_total")
+    .eq("sale_id", sale.id)
+    .eq("business_id", access.actor.businessId)
+    .limit(10);
+
+  const itemsSummary = (saleItems ?? [])
+    .slice(0, 4)
+    .map((l) => `${l.item_name} x${l.quantity} (₹${l.line_total})`)
+    .join(", ")
+    .concat((saleItems ?? []).length > 4 ? ` +${(saleItems ?? []).length - 4} more` : "");
+
   const origin = resolvePublicOrigin(request);
   const receiptUrl = buildReceiptUrl({ origin, saleId: sale.id });
   const wantSms = parsed.data.channels.includes("sms");
@@ -82,6 +95,7 @@ export async function POST(
     discountAmount: Number(sale.discount_amount ?? 0),
     paymentMethod: sale.payment_method || "cash",
     receiptUrl,
+    itemsSummary,
     forceResend: true,
     channels: { sms: wantSms, whatsapp: wantWhatsapp },
   });
