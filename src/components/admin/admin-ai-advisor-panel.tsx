@@ -2,11 +2,22 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Bot, Compass, Send, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bot,
+  CheckCircle2,
+  Compass,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  Sparkles,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import type { SupervisorReport } from "@/lib/ai/supervisor";
 
 interface AdminGuideReply {
   id: string;
@@ -16,6 +27,8 @@ interface AdminGuideReply {
   suggestedAction: string | null;
   suggestedHref: string | null;
   engineMode?: string;
+  aiModel?: string;
+  fallbackReason?: string | null;
 }
 
 const ADMIN_GUIDE_PROMPTS = [
@@ -29,28 +42,48 @@ const ADMIN_GUIDE_PROMPTS = [
 
 export function AdminAiAdvisorPanel({
   initialBriefing,
+  initialSupervisor,
   compact = false,
 }: {
   initialBriefing: {
     answer: string;
     highlights: string[];
   };
+  initialSupervisor?: SupervisorReport | null;
   compact?: boolean;
 }) {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [supervisor, setSupervisor] = useState<SupervisorReport | null>(
+    initialSupervisor ?? null
+  );
+  const [loadingSup, setLoadingSup] = useState(false);
   const [replies, setReplies] = useState<AdminGuideReply[]>([
     {
       id: "initial-briefing",
       question: "Live Platform Guide & Briefing",
       answer: initialBriefing.answer,
       highlights: initialBriefing.highlights,
-      suggestedAction: "Open Full AI Admin Guide",
-      suggestedHref: compact ? "/admin/assistant" : "/admin/analytics",
-      engineMode: "grounded_sql",
+      suggestedAction: "Open Custom Client Desk",
+      suggestedHref: compact ? "/admin/custom-desk" : "/admin/analytics",
+      engineMode: initialSupervisor?.geminiConfigured ? "gemini_grounded" : "grounded_sql",
+      aiModel: initialSupervisor?.aiEngineLabel ?? "grounded_sql",
     },
   ]);
+
+  async function refreshSupervisor() {
+    setLoadingSup(true);
+    try {
+      const res = await fetch("/api/admin/supervisor", { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.report) setSupervisor(json.report);
+      }
+    } finally {
+      setLoadingSup(false);
+    }
+  }
 
   async function askAdminAi(promptText: string) {
     const trimmed = promptText.trim();
@@ -77,6 +110,8 @@ export function AdminAiAdvisorPanel({
           suggestedAction: json.reply.suggestedAction ?? null,
           suggestedHref: json.reply.suggestedHref ?? null,
           engineMode: json.engineMode ?? "grounded_sql",
+          aiModel: json.aiModel ?? "grounded_sql",
+          fallbackReason: json.fallbackReason ?? null,
         },
         ...prev,
       ]);
@@ -89,7 +124,91 @@ export function AdminAiAdvisorPanel({
   }
 
   return (
-    <Card className="mb-6 border-pink-500/35">
+    <div className="space-y-4">
+      {!compact && supervisor && (
+        <Card className="border-pink-500/35">
+          <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-white">
+                  24/7 AI App Supervisor &amp; Health Monitor
+                </h2>
+                <Badge
+                  variant={
+                    supervisor.overallStatus === "healthy"
+                      ? "success"
+                      : supervisor.overallStatus === "warning"
+                        ? "warning"
+                        : "danger"
+                  }
+                >
+                  {supervisor.aiEngineLabel}
+                </Badge>
+              </div>
+              <p className="text-xs text-[#c9b8df]">
+                Supervises database, AI model connectivity, SMS/WhatsApp OTP &amp; receipt queues, and custom business builds.
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={loadingSup}
+              onClick={() => void refreshSupervisor()}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingSup ? "animate-spin" : ""}`} />
+              Re-Scan App
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-4 text-xs">
+            <div className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+              {supervisor.checks.map((chk) => (
+                <div
+                  key={chk.id}
+                  className="rounded-xl border border-pink-500/20 bg-[#120420] p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-white">{chk.label}</span>
+                    {chk.status === "healthy" ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                    ) : chk.status === "warning" ? (
+                      <AlertTriangle className="h-4 w-4 text-amber-400" />
+                    ) : (
+                      <ShieldAlert className="h-4 w-4 text-rose-400" />
+                    )}
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#cbb8e6]">{chk.detail}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="rounded-xl border border-emerald-500/25 bg-emerald-950/20 p-3">
+                <p className="font-semibold text-emerald-300">
+                  What AI Supervisor Can Do Automatically Now
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] text-emerald-100/90">
+                  {supervisor.canDoNow.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="rounded-xl border border-amber-500/25 bg-amber-950/20 p-3">
+                <p className="font-semibold text-amber-300">
+                  What It Cannot Do Alone (Needs You / Antigravity IDE)
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[11px] text-amber-100/90">
+                  {supervisor.cannotDoAlone.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="mb-6 border-pink-500/35">
       <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#8e11ba] via-[#e11d74] to-[#ff5447] text-white shadow-md shadow-pink-600/30">
@@ -170,14 +289,21 @@ export function AdminAiAdvisorPanel({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold text-pink-300">{item.question}</p>
-                {item.engineMode && (
-                  <Badge variant="default">
-                    {item.engineMode === "gemini_grounded"
-                      ? "Gemini + Live DB"
-                      : "Grounded Live SQL"}
-                  </Badge>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {item.engineMode && (
+                    <Badge variant="default">
+                      {item.engineMode === "gemini_grounded"
+                        ? `${item.aiModel || "Gemini"} + Live DB`
+                        : "Grounded Live SQL"}
+                    </Badge>
+                  )}
+                </div>
               </div>
+              {item.fallbackReason && (
+                <p className="text-[10px] text-amber-300/90">
+                  Note: {item.fallbackReason} (answered instantaneously using Live SQL Copilot)
+                </p>
+              )}
               <p className="text-sm leading-relaxed text-[#f6eeff]">
                 {item.answer}
               </p>
@@ -204,5 +330,6 @@ export function AdminAiAdvisorPanel({
         </div>
       </CardContent>
     </Card>
+    </div>
   );
 }

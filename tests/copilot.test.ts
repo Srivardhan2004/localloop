@@ -8,6 +8,12 @@ import {
 } from "../src/lib/ai/copilot.ts";
 import { copilotRequestSchema } from "../src/lib/validators/copilot.ts";
 import { readOfflineQueue } from "../src/lib/pwa/offline-sync.ts";
+import { buildSupervisorReport } from "../src/lib/ai/supervisor.ts";
+import { getRequiredRoleForPath } from "../src/lib/auth/roles.ts";
+import {
+  adminUpdateCustomRequestSchema,
+  createCustomBusinessRequestSchema,
+} from "../src/lib/custom-requests/store.ts";
 
 describe("Phase 14+: Universal Role-Aware AI Copilot", () => {
   it("parses natural-language inventory insertion commands cleanly", () => {
@@ -173,6 +179,52 @@ describe("Phase 14+: Universal Role-Aware AI Copilot", () => {
           sellingPrice: 44,
           qty: 20,
         },
+      }).success,
+      true
+    );
+  });
+
+  it("builds App Supervisor telemetry & protects Custom Client Desk routes", () => {
+    assert.equal(getRequiredRoleForPath("/admin/custom-desk"), "super_admin");
+
+    const rep = buildSupervisorReport({
+      geminiConfigured: false,
+      geminiModel: "gemini-2.5-flash",
+      dbReachable: true,
+      smsConfigured: true,
+      whatsappConfigured: true,
+      whatsappProvider: "openwa_otp",
+      queuedWhatsAppCount: 0,
+      pendingBusinessCount: 0,
+      pendingSubscriptionCount: 0,
+      openTicketCount: 0,
+      openCustomRequestCount: 2,
+    });
+    assert.equal(rep.overallStatus, "warning");
+    assert.equal(rep.canDoNow.length >= 3, true);
+    assert.equal(rep.cannotDoAlone.length >= 3, true);
+
+    const customReq = createCustomBusinessRequestSchema.safeParse({
+      ownerName: "Ramesh Kumar",
+      businessName: "Sri Laxmi Tiles",
+      phone: "9876543210",
+      city: "Korutla",
+      branchesNeeded: 2,
+      staffNeeded: 8,
+      requestedModules: ["inventory", "pos"],
+      message: "Need multi-branch tile billing and GST invoice flow",
+    });
+    assert.equal(customReq.success, true);
+    if (customReq.success) {
+      assert.equal(customReq.data.phone, "+919876543210");
+    }
+
+    assert.equal(
+      adminUpdateCustomRequestSchema.safeParse({
+        id: "creq_12345",
+        action: "create_business",
+        status: "implementing",
+        adminNotes: "Priority onboarding client",
       }).success,
       true
     );

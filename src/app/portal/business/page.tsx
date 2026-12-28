@@ -42,7 +42,7 @@ export default async function BusinessPortalPage() {
           <div>
             <h1 className="text-xl font-bold">Business Portal</h1>
             <p className="text-xs text-slate-500">
-              Choose Business Owner or Business Staff
+              Choose Business Owner, Business Staff, or Custom Setup Contact
             </p>
           </div>
         </div>
@@ -61,6 +61,8 @@ export default async function BusinessPortalPage() {
         businessName={ownedBusiness?.name ?? null}
         hasActiveMembership={hasActiveMembership}
         isPendingMembership={isPendingMembership}
+        defaultName={user.fullName}
+        defaultEmail={user.email ?? undefined}
         defaultMobile={(user.phoneE164 ?? "").replace(/^\+91/, "")}
         categories={catRes.data ?? []}
       />

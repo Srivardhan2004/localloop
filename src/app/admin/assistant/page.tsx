@@ -2,7 +2,10 @@ import { AdminAiAdvisorPanel } from "@/components/admin/admin-ai-advisor-panel";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { SUPER_ADMIN_NAV } from "@/lib/admin/nav";
 import { answerAdminCopilot } from "@/lib/ai/copilot";
+import { getConfiguredAiModelInfo } from "@/lib/ai/gemini";
+import { buildSupervisorReport } from "@/lib/ai/supervisor";
 import { requireRole } from "@/lib/auth/rbac";
+import { parseCustomRequestsSetting } from "@/lib/custom-requests/store";
 import {
   getPhoneSimGatewayConfig,
   getWhatsAppOtpGatewayConfig,
@@ -15,7 +18,7 @@ export default async function SuperAdminAssistantPage() {
   const user = await requireRole("super_admin");
   const admin = createAdminClient();
 
-  const [bizRes, custRes, crmRes, salesRes, subsRes, ticketsRes] =
+  const [bizRes, custRes, crmRes, salesRes, subsRes, ticketsRes, settingsRes] =
     await Promise.all([
       admin.from("businesses").select("id, name, city, approval_status"),
       admin.from("customers").select("id", { count: "exact", head: true }),
@@ -29,6 +32,10 @@ export default async function SuperAdminAssistantPage() {
         .from("support_tickets")
         .select("subject")
         .in("status", ["open", "in_review"]),
+      admin
+        .from("platform_settings")
+        .select("key, value")
+        .in("key", ["whatsapp_outbound_queue", "custom_business_requests"]),
     ]);
 
   const bizRows = bizRes.data ?? [];
@@ -52,7 +59,38 @@ export default async function SuperAdminAssistantPage() {
     0
   );
 
+  const settingsMap = new Map(
+    (settingsRes.data ?? []).map((s) => [s.key, s.value])
+  );
+  const waQueueItems = (
+    settingsMap.get("whatsapp_outbound_queue") as { items?: unknown[] } | undefined
+  )?.items;
+  const customReqs = parseCustomRequestsSetting(
+    settingsMap.get("custom_business_requests")
+  );
+  const openCustomCount = customReqs.filter(
+    (r) => r.status === "new" || r.status === "in_review" || r.status === "implementing"
+  ).length;
+
   const tickets = ticketsRes.error ? [] : ticketsRes.data ?? [];
+  const aiInfo = getConfiguredAiModelInfo();
+  const smsGw = getPhoneSimGatewayConfig();
+  const waGw = getWhatsAppOtpGatewayConfig();
+
+  const initialSupervisor = buildSupervisorReport({
+    geminiConfigured: aiInfo.geminiConfigured,
+    geminiModel: aiInfo.geminiModel,
+    dbReachable: !bizRes.error,
+    smsConfigured: smsGw.isConfigured,
+    whatsappConfigured: waGw.isConfigured,
+    whatsappProvider: waGw.provider,
+    queuedWhatsAppCount: Array.isArray(waQueueItems) ? waQueueItems.length : 0,
+    pendingBusinessCount: pendingBusinesses.length,
+    pendingSubscriptionCount: pendingSubs.length,
+    openTicketCount: tickets.length,
+    openCustomRequestCount: openCustomCount,
+  });
+
   const initialBriefing = answerAdminCopilot("explain everything and guide me", {
     totalBusinesses: bizRows.length,
     approvedBusinesses: bizRows.filter((b) => b.approval_status === "approved")
@@ -66,8 +104,8 @@ export default async function SuperAdminAssistantPage() {
     openTicketSubjects: tickets.map((t) => t.subject),
     activeSubscriptionsCount: activeSubs.length,
     pendingSubscriptionsCount: pendingSubs.length,
-    smsGatewayActive: getPhoneSimGatewayConfig().isConfigured,
-    whatsappGatewayActive: getWhatsAppOtpGatewayConfig().isConfigured,
+    smsGatewayActive: smsGw.isConfigured,
+    whatsappGatewayActive: waGw.isConfigured,
   });
 
   return (
@@ -76,11 +114,12 @@ export default async function SuperAdminAssistantPage() {
       userName={user.fullName}
       userEmail={user.email}
       portalLabel="Super Admin Console"
-      title="AI Admin Guide & Platform Advisor"
-      subtitle="Interactive AI model that explains all platform data and guides every Super Admin action"
+      title="AI Admin Guide & Supervisor"
+      subtitle="Live AI platform monitor, health diagnostics & step-by-step Super Admin guide"
       navItems={SUPER_ADMIN_NAV}
     >
       <AdminAiAdvisorPanel
+        initialSupervisor={initialSupervisor}
         initialBriefing={{
           answer: initialBriefing.answer,
           highlights: initialBriefing.highlights,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { answerBusinessQuestionDeterministic, QUICK_ASSISTANT_PROMPTS } from "@/lib/ai/assistant";
 import { loadGroundedBusinessContext } from "@/lib/ai/business-context";
+import { callGroundedGemini, getConfiguredAiModelInfo } from "@/lib/ai/gemini";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
 import { hasRequiredRole } from "@/lib/auth/roles";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -79,7 +80,8 @@ export async function GET() {
   return NextResponse.json({
     businessName: actor.businessName,
     prompts: QUICK_ASSISTANT_PROMPTS,
-    llmConfigured: Boolean(process.env.GEMINI_API_KEY),
+    llmConfigured: getConfiguredAiModelInfo().geminiConfigured,
+    aiModel: getConfiguredAiModelInfo().activeModel,
     history,
   });
 }
@@ -122,45 +124,16 @@ export async function POST(request: Request) {
   });
 
   const reply = answerBusinessQuestionDeterministic(question, groundedCtx);
-  let engineMode: "grounded_sql" | "gemini_grounded" = "grounded_sql";
+  const geminiResult = await callGroundedGemini({
+    prompt: `You are LocalLoop AI Business Assistant for "${actor.businessName}". Answer the user's question concisely in plain, beginner-friendly English using ONLY the verified database facts below. Do NOT invent any number, product, or customer. Never suggest selling expired items or messaging unconsented customers.\n\nQuestion: ${question}\nVerified Answer Summary: ${reply.answer}\nVerified Facts JSON: ${JSON.stringify(reply.factsUsed)}`,
+    maxOutputTokens: 350,
+  });
 
-  // Optional Gemini enhancement strictly grounded in reply.factsUsed
-  if (process.env.GEMINI_API_KEY) {
-    try {
-      const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: "user",
-                parts: [
-                  {
-                    text: `You are LocalLoop AI Business Assistant for "${actor.businessName}". Answer the user's question concisely in plain, beginner-friendly English using ONLY the verified database facts below. Do NOT invent any number, product, or customer. Never suggest selling expired items or messaging unconsented customers.\n\nQuestion: ${question}\nVerified Answer Summary: ${reply.answer}\nVerified Facts JSON: ${JSON.stringify(reply.factsUsed)}`,
-                  },
-                ],
-              },
-            ],
-          }),
-        }
-      );
-      if (geminiRes.ok) {
-        const gJson = (await geminiRes.json()) as {
-          candidates?: Array<{
-            content?: { parts?: Array<{ text?: string }> };
-          }>;
-        };
-        const text = gJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (text) {
-          reply.answer = text;
-          engineMode = "gemini_grounded";
-        }
-      }
-    } catch {
-      // Keep deterministic grounded answer cleanly
-    }
+  const engineMode: "grounded_sql" | "gemini_grounded" = geminiResult.usedGemini
+    ? "gemini_grounded"
+    : "grounded_sql";
+  if (geminiResult.usedGemini && geminiResult.text) {
+    reply.answer = geminiResult.text;
   }
 
   try {
@@ -177,5 +150,10 @@ export async function POST(request: Request) {
     // Non-blocking if Phase 12 SQL migration has not been applied yet
   }
 
-  return NextResponse.json({ reply, engineMode });
+  return NextResponse.json({
+    reply,
+    engineMode,
+    aiModel: geminiResult.model,
+    fallbackReason: geminiResult.fallbackReason,
+  });
 }

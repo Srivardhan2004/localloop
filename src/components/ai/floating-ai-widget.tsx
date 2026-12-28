@@ -23,6 +23,7 @@ interface CopilotMessage {
   highlights: string[];
   suggestedAction: string | null;
   suggestedHref: string | null;
+  aiModel?: string;
 }
 
 const ROLE_QUICK_PROMPTS: Record<AppRole, string[]> = {
@@ -102,6 +103,7 @@ export function FloatingAiWidget({ role }: { role: AppRole }) {
             highlights: json.reply.highlights ?? [],
             suggestedAction: json.reply.suggestedAction ?? null,
             suggestedHref: json.reply.suggestedHref ?? null,
+            aiModel: json.aiModel ?? "grounded_sql",
           },
           ...prev,
         ]);
@@ -153,6 +155,7 @@ export function FloatingAiWidget({ role }: { role: AppRole }) {
             highlights: json.reply.highlights ?? [],
             suggestedAction: json.reply.suggestedAction ?? null,
             suggestedHref: json.reply.suggestedHref ?? null,
+            aiModel: json.aiModel ?? "grounded_sql",
           },
           ...prev,
         ]);
@@ -322,9 +325,16 @@ export function FloatingAiWidget({ role }: { role: AppRole }) {
                     key={m.id}
                     className="space-y-1.5 rounded-xl border border-slate-200 p-3 dark:border-slate-800"
                   >
-                    <p className="font-semibold text-indigo-700 dark:text-indigo-300">
-                      &ldquo;{m.question}&rdquo;
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-semibold text-indigo-700 dark:text-indigo-300">
+                        &ldquo;{m.question}&rdquo;
+                      </p>
+                      {m.aiModel && (
+                        <Badge variant="default" className="text-[10px]">
+                          {m.aiModel}
+                        </Badge>
+                      )}
+                    </div>
                     <p className="leading-relaxed text-slate-800 dark:text-slate-100">
                       {m.answer}
                     </p>

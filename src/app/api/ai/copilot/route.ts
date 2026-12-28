@@ -8,8 +8,10 @@ import {
   parseInventoryInsertCommand,
   type ParsedProductInsert,
 } from "@/lib/ai/copilot";
+import { callGroundedGemini } from "@/lib/ai/gemini";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
 import { hasRequiredRole, type AppRole } from "@/lib/auth/roles";
+import { parseCustomRequestsSetting } from "@/lib/custom-requests/store";
 import {
   getPhoneSimGatewayConfig,
   getWhatsAppOtpGatewayConfig,
@@ -272,7 +274,18 @@ export async function POST(request: Request) {
       categorySlug: biz.category_slug,
     });
     const reply = answerBusinessQuestionDeterministic(question, groundedCtx);
-    return NextResponse.json({ reply });
+    const geminiResult = await callGroundedGemini({
+      prompt: `You are LocalLoop's Owner AI Assistant for "${biz.name}". Answer concisely in plain English using ONLY the verified business data below.\n\nQuestion: ${question}\nSummary: ${reply.answer}\nFacts JSON: ${JSON.stringify(reply.factsUsed)}`,
+    });
+    if (geminiResult.usedGemini && geminiResult.text) {
+      reply.answer = geminiResult.text;
+    }
+    return NextResponse.json({
+      reply,
+      engineMode: geminiResult.usedGemini ? "gemini_grounded" : "grounded_sql",
+      aiModel: geminiResult.model,
+      fallbackReason: geminiResult.fallbackReason,
+    });
   }
 
   // 2. BUSINESS EMPLOYEE
@@ -399,8 +412,19 @@ export async function POST(request: Request) {
       expiringSoonNames: grounded.expiringSoonItems.map((i) => i.productName),
       recentBillsCount: billsCount ?? 0,
     });
+    const geminiResult = await callGroundedGemini({
+      prompt: `You are LocalLoop's Staff Copilot at "${emp.business_name}". Never reveal cost prices or owner net profits unless can_view_cost_price is true. Use ONLY these verified facts.\n\nQuestion: ${question}\nSummary: ${reply.answer}\nLow Stock: ${grounded.lowStockItems.slice(0, 5).map((i) => i.productName).join(", ")}`,
+    });
+    if (geminiResult.usedGemini && geminiResult.text) {
+      reply.answer = geminiResult.text;
+    }
 
-    return NextResponse.json({ reply });
+    return NextResponse.json({
+      reply,
+      engineMode: geminiResult.usedGemini ? "gemini_grounded" : "grounded_sql",
+      aiModel: geminiResult.model,
+      fallbackReason: geminiResult.fallbackReason,
+    });
   }
 
   // 3. CUSTOMER
@@ -540,36 +564,59 @@ export async function POST(request: Request) {
       unreadNotificationsCount: notifs.filter((n) => !n.is_read).length,
       latestNotificationTitle: notifs[0]?.title ?? null,
     });
+    const geminiResult = await callGroundedGemini({
+      prompt: `You are LocalLoop's Customer Rewards Assistant for ${ctx.fullName}. Answer clearly using ONLY these verified customer facts.\n\nQuestion: ${question}\nSummary: ${reply.answer}\nRewards Cards: ${cards.length}, Coupons: ${coupons.length}, Spent: ₹${Math.round(totalSpent)}`,
+    });
+    if (geminiResult.usedGemini && geminiResult.text) {
+      reply.answer = geminiResult.text;
+    }
 
-    return NextResponse.json({ reply });
+    return NextResponse.json({
+      reply,
+      engineMode: geminiResult.usedGemini ? "gemini_grounded" : "grounded_sql",
+      aiModel: geminiResult.model,
+      fallbackReason: geminiResult.fallbackReason,
+    });
   }
 
   // 4. SUPER ADMIN
-  const [bizRes, custRes, linksRes, empRes, salesRes, ticketsRes, subsRes] =
+  const [bizRes, custRes, linksRes, empRes, salesRes, ticketsRes, subsRes, settingsRes] =
     await Promise.all([
       admin
         .from("businesses")
         .select(
           "id, name, city, approval_status, business_categories(name)"
-        ),
+        )
+        .limit(300),
       admin.from("customers").select("id", { count: "exact", head: true }),
       admin
         .from("customer_business_links")
         .select(
           "business_id, customer_user_id, full_name, phone_e164, total_visits, total_spent"
-        ),
+        )
+        .limit(500),
       admin
         .from("business_employees")
         .select("business_id, status")
-        .eq("status", "active"),
-      admin.from("sales").select("business_id, total_amount, payment_status"),
+        .eq("status", "active")
+        .limit(500),
+      admin
+        .from("sales")
+        .select("business_id, total_amount, payment_status")
+        .limit(500),
       admin
         .from("support_tickets")
         .select("subject, status")
-        .in("status", ["open", "in_review"]),
+        .in("status", ["open", "in_review"])
+        .limit(100),
       admin
         .from("subscriptions")
-        .select("status, amount_inr, billing_cycle"),
+        .select("status, amount_inr, billing_cycle")
+        .limit(300),
+      admin
+        .from("platform_settings")
+        .select("key, value")
+        .in("key", ["whatsapp_outbound_queue", "custom_business_requests"]),
     ]);
 
   const bizRows = bizRes.data ?? [];
@@ -668,6 +715,19 @@ export async function POST(request: Request) {
     (c) => !c.hasAccount
   ).length;
 
+  const settingsMap = new Map(
+    (settingsRes.data ?? []).map((s) => [s.key, s.value])
+  );
+  const waQueueItems = (
+    settingsMap.get("whatsapp_outbound_queue") as { items?: unknown[] } | undefined
+  )?.items;
+  const customReqs = parseCustomRequestsSetting(
+    settingsMap.get("custom_business_requests")
+  );
+  const openCustomRequestsCount = customReqs.filter(
+    (r) => r.status === "new" || r.status === "in_review" || r.status === "implementing"
+  ).length;
+
   const adminCtx = {
     totalBusinesses: bizRows.length,
     approvedBusinesses: bizRows.filter((b) => b.approval_status === "approved")
@@ -683,52 +743,29 @@ export async function POST(request: Request) {
     pendingSubscriptionsCount: pendingSubs.length,
     smsGatewayActive: getPhoneSimGatewayConfig().isConfigured,
     whatsappGatewayActive: getWhatsAppOtpGatewayConfig().isConfigured,
+    queuedWhatsAppCount: Array.isArray(waQueueItems) ? waQueueItems.length : 0,
+    openCustomRequestsCount,
     topBusinesses: topBusinesses.slice(0, 6),
     recentCustomers: recentCustomers.slice(0, 6),
   };
 
   let reply = answerAdminCopilot(question, adminCtx);
-  let engineMode: "grounded_sql" | "gemini_grounded" = "grounded_sql";
+  const geminiResult = await callGroundedGemini({
+    prompt: `You are LocalLoop's Super Admin AI Supervisor & Guide. Use ONLY the verified live JSON facts below to monitor the app, explain everything clearly, and guide the Super Admin step by step. Never invent numbers.\n\nLIVE_FACTS=${JSON.stringify(adminCtx)}\n\nADMIN_QUESTION=${question}\n\nRespond concisely in 3-5 clear sentences with concrete action guidance.`,
+    maxOutputTokens: 350,
+  });
 
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (geminiKey) {
-    try {
-      const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: "user",
-                parts: [
-                  {
-                    text: `You are LocalLoop's Super Admin AI Guide & Strategic Advisor. Use ONLY the verified live JSON facts below to explain everything clearly and guide the Super Admin step by step. Never invent numbers.\n\nLIVE_FACTS=${JSON.stringify(adminCtx)}\n\nADMIN_QUESTION=${question}\n\nRespond concisely in 3-5 clear sentences with concrete action guidance.`,
-                  },
-                ],
-              },
-            ],
-            generationConfig: { temperature: 0.2, maxOutputTokens: 320 },
-          }),
-        }
-      );
-      if (geminiRes.ok) {
-        const gJson = (await geminiRes.json()) as {
-          candidates?: Array<{
-            content?: { parts?: Array<{ text?: string }> };
-          }>;
-        };
-        const text = gJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (text) {
-          reply = { ...reply, answer: text };
-          engineMode = "gemini_grounded";
-        }
-      }
-    } catch {
-      // Deterministic grounded fallback already ready
-    }
+  const engineMode: "grounded_sql" | "gemini_grounded" = geminiResult.usedGemini
+    ? "gemini_grounded"
+    : "grounded_sql";
+  if (geminiResult.usedGemini && geminiResult.text) {
+    reply = { ...reply, answer: geminiResult.text };
   }
 
-  return NextResponse.json({ reply, engineMode });
+  return NextResponse.json({
+    reply,
+    engineMode,
+    aiModel: geminiResult.model,
+    fallbackReason: geminiResult.fallbackReason,
+  });
 }
