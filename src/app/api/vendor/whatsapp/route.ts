@@ -101,11 +101,6 @@ export async function GET(request: Request) {
     }
   }
 
-  // 2. Zero-tunnel Supabase Relay fallback (works on Mobile & Laptop without localhost or cloud URL!)
-  if (wantsQr && !qrDataUrl && liveConnected !== true) {
-    await enqueueVendorQrRequest({ vendorId: business.id, action: "qr" });
-  }
-
   const liveSession = (sessionRes.data?.value ?? null) as {
     connected?: boolean;
     connectedJid?: string | null;
@@ -113,6 +108,11 @@ export async function GET(request: Request) {
     pairingCode?: string | null;
     updatedAt?: string;
   } | null;
+
+  // 2. Zero-tunnel Supabase Relay fallback (avoid clobbering active 8-digit pairing flow)
+  if (wantsQr && !qrDataUrl && !liveSession?.qrDataUrl && !liveSession?.pairingCode && liveConnected !== true) {
+    await enqueueVendorQrRequest({ vendorId: business.id, action: "qr" });
+  }
 
   if (!qrDataUrl && liveSession?.qrDataUrl) {
     qrDataUrl = liveSession.qrDataUrl;

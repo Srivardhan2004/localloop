@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   KeyRound,
@@ -76,15 +76,19 @@ export function VendorWhatsAppCard() {
 
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const formInitializedRef = useRef(false);
 
-  function applyState(json: VendorWaState) {
+  function applyState(json: VendorWaState, forceFormSync = false) {
     setData(json);
-    setMode(json.config.mode);
-    setVendorPhone(json.config.vendorPhoneE164.replace(/^\+91/, ""));
-    setCloudPhoneId(json.config.cloudPhoneNumberId);
-    setCloudTemplate(json.config.cloudTemplateName);
-    setAutoSendReceipts(json.config.autoSendReceipts);
-    setRequireConsent(json.config.requireCustomerConsent);
+    if (forceFormSync || !formInitializedRef.current) {
+      formInitializedRef.current = true;
+      setMode(json.config.mode);
+      setVendorPhone(json.config.vendorPhoneE164.replace(/^\+91/, ""));
+      setCloudPhoneId(json.config.cloudPhoneNumberId);
+      setCloudTemplate(json.config.cloudTemplateName);
+      setAutoSendReceipts(json.config.autoSendReceipts);
+      setRequireConsent(json.config.requireCustomerConsent);
+    }
     setBridgeOnline(Boolean(json.bridgeReachable));
 
     const isConn = json.config.connectionStatus === "connected";
@@ -142,12 +146,15 @@ export function VendorWhatsAppCard() {
     }
     const timer = setInterval(async () => {
       try {
-        const res = await fetch("/api/vendor/whatsapp?qr=1", {
-          cache: "no-store",
-        });
+        // Use ?qr=1 only when actively requesting a QR; use plain status endpoint when awaiting 8-digit pairing code
+        const url =
+          waitingForPair || (pairingCode && !qrDataUrl)
+            ? "/api/vendor/whatsapp"
+            : "/api/vendor/whatsapp?qr=1";
+        const res = await fetch(url, { cache: "no-store" });
         if (!res.ok) return;
         const json = (await res.json()) as VendorWaState;
-        applyState(json);
+        applyState(json, false);
         if (json.config.connectionStatus === "connected") {
           setNotice(
             "WhatsApp Connected! Receipts and Offers now send directly from your shop number."
@@ -156,7 +163,7 @@ export function VendorWhatsAppCard() {
       } catch {
         // Retry next tick
       }
-    }, 2000);
+    }, 2500);
     return () => clearInterval(timer);
   }, [waitingForQr, waitingForPair, qrDataUrl, pairingCode, liveConnected]);
 
@@ -451,7 +458,7 @@ export function VendorWhatsAppCard() {
                 ]}
               />
 
-              <DirectionalSlide slideKey={mode} direction={slideDir}>
+              <DirectionalSlide slideKey={`${mode}-tab`} direction={slideDir}>
                 {mode === "vendor_cloud_api" ? (
                   <div className="grid gap-3 rounded-xl border border-white/10 bg-[#120420] p-3 sm:grid-cols-2">
                     <Input
