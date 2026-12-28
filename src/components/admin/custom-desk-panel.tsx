@@ -20,6 +20,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  AnimatedTabBar,
+  DragDropSortableList,
+  MorphIcon,
+} from "@/components/ui/motion-primitives";
 import type { SupervisorReport } from "@/lib/ai/supervisor";
 import {
   CUSTOM_MODULE_OPTIONS,
@@ -360,22 +365,15 @@ export function CustomDeskPanel({
                 className="h-8 pl-8 text-xs"
               />
             </div>
-            <div className="flex flex-wrap gap-1">
-              {(["all", ...CUSTOM_REQUEST_STATUSES] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition ${
-                    statusFilter === st
-                      ? "bg-pink-600 text-white"
-                      : "border border-white/15 bg-white/5 text-[#cbb8e6]"
-                  }`}
-                >
-                  {st.replace("_", " ").toUpperCase()}
-                </button>
-              ))}
-            </div>
+            <AnimatedTabBar
+              activeTab={statusFilter}
+              onChange={(next) => setStatusFilter(next)}
+              tabs={(["all", ...CUSTOM_REQUEST_STATUSES] as const).map((st) => ({
+                id: st,
+                label: st.replace("_", " ").toUpperCase(),
+              }))}
+              className="w-full"
+            />
           </CardHeader>
           <CardContent className="space-y-2 max-h-[620px] overflow-y-auto">
             {filtered.length === 0 ? (
@@ -644,17 +642,33 @@ export function CustomDeskPanel({
                   </div>
                 </div>
 
-                {/* Implementation Checklist */}
+                {/* Implementation Checklist (10. Animated Sorting + 11. Drag and Drop + 07. MorphIcon) */}
                 <div className="space-y-2 rounded-xl border border-white/10 bg-[#120420] p-3.5">
-                  <p className="font-semibold text-white">
-                    Implementation Task Checklist
-                  </p>
-                  <div className="space-y-1.5">
-                    {selected.implementationChecklist.map((step) => (
-                      <div
-                        key={step.id}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5"
-                      >
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold text-white">
+                      Implementation Task Checklist (Drag to Reorder)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateLocalSelected({
+                          implementationChecklist: [
+                            ...selected.implementationChecklist,
+                          ].sort((a, b) => Number(a.done) - Number(b.done)),
+                        })
+                      }
+                      className="text-[11px] font-semibold text-pink-300 hover:text-pink-200 cursor-pointer"
+                    >
+                      Sort Pending First
+                    </button>
+                  </div>
+                  <DragDropSortableList
+                    items={selected.implementationChecklist}
+                    onReorder={(nextItems) =>
+                      updateLocalSelected({ implementationChecklist: nextItems })
+                    }
+                    renderItem={(step) => (
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5">
                         <button
                           type="button"
                           onClick={() =>
@@ -665,12 +679,16 @@ export function CustomDeskPanel({
                                 ),
                             })
                           }
-                          className="flex items-center gap-2 text-left"
+                          className="flex items-center gap-2 text-left cursor-pointer"
                         >
-                          <CheckCircle2
-                            className={`h-4 w-4 ${
-                              step.done ? "text-emerald-400" : "text-slate-500"
-                            }`}
+                          <MorphIcon
+                            morphed={step.done}
+                            idleIcon={
+                              <span className="h-3.5 w-3.5 rounded-full border border-slate-400" />
+                            }
+                            activeIcon={
+                              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                            }
                           />
                           <span
                             className={
@@ -690,14 +708,14 @@ export function CustomDeskPanel({
                                 ),
                             })
                           }
-                          className="text-slate-400 hover:text-rose-400"
+                          className="text-slate-400 hover:text-rose-400 cursor-pointer"
                           title="Remove step"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                    ))}
-                  </div>
+                    )}
+                  />
                   <div className="flex gap-2 pt-1">
                     <Input
                       value={newStepTitle}

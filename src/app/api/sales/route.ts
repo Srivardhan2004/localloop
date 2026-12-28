@@ -686,6 +686,7 @@ export async function POST(request: Request) {
     try {
       receiptDelivery = await Promise.race([
         sendTransactionalReceiptMessage({
+          businessId: access.actor.businessId,
           phoneE164: d.customerPhone,
           customerName: d.customerName || "Customer",
           businessName: access.actor.businessName,

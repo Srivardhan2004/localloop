@@ -43,6 +43,8 @@ export interface AutomatedOtpDispatchLog {
 
 export interface WhatsAppBridgeQueueItem {
   id: string;
+  vendorId?: string | null;
+  billId?: string | null;
   phoneE164: string;
   messageText: string;
   kind: "otp" | "receipt" | "campaign";
@@ -58,6 +60,8 @@ async function enqueueWhatsAppBridgeMessage(params: {
   phoneE164: string;
   messageText: string;
   kind: "otp" | "receipt" | "campaign";
+  vendorId?: string | null;
+  billId?: string | null;
 }): Promise<{ ok: boolean; note: string }> {
   try {
     const admin = createAdminClient();
@@ -74,9 +78,26 @@ async function enqueueWhatsAppBridgeMessage(params: {
         )
       : [];
 
+    // Prevent duplicate queue jobs for the same vendorId + billId
+    if (
+      params.vendorId &&
+      params.billId &&
+      existing.some(
+        (item) =>
+          item.vendorId === params.vendorId && item.billId === params.billId
+      )
+    ) {
+      return {
+        ok: true,
+        note: "Receipt already queued for Vendor WhatsApp",
+      };
+    }
+
     const ttlMs = params.kind === "otp" ? 10 * 60 * 1000 : 60 * 60 * 1000;
     const nextItem: WhatsAppBridgeQueueItem = {
       id: crypto.randomUUID(),
+      vendorId: params.vendorId ?? null,
+      billId: params.billId ?? null,
       phoneE164: params.phoneE164,
       messageText: params.messageText,
       kind: params.kind,
@@ -551,6 +572,8 @@ export async function sendPhoneSimTextMessage(params: {
 export async function sendWhatsAppGatewayTextMessage(params: {
   phoneE164: string;
   messageText: string;
+  vendorId?: string | null;
+  billId?: string | null;
 }): Promise<{ ok: boolean; note: string }> {
   const mobile = toMsg91Mobile(params.phoneE164);
 
@@ -571,6 +594,8 @@ export async function sendWhatsAppGatewayTextMessage(params: {
             Authorization: `Bearer ${openWaKey}`,
           },
           body: JSON.stringify({
+            vendorId: params.vendorId ?? undefined,
+            billId: params.billId ?? undefined,
             phone: mobile,
             phoneNumber: mobile,
             message: params.messageText,
@@ -686,6 +711,8 @@ export async function sendWhatsAppGatewayTextMessage(params: {
       phoneE164: params.phoneE164,
       messageText: summaryTextOrMessage(params.messageText),
       kind: "receipt",
+      vendorId: params.vendorId ?? null,
+      billId: params.billId ?? null,
     });
   }
 

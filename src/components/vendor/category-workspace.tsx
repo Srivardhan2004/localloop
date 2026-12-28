@@ -18,6 +18,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { AnimatedCounter } from "@/components/ui/motion-primitives";
 import type { UserBusinessSummary } from "@/lib/auth/rbac";
 import type { MembershipCountdown } from "@/lib/billing/subscriptions";
 import type { RetailInventoryMetrics } from "@/lib/inventory/metrics";
@@ -188,7 +189,11 @@ export function CategoryWorkspace({
           </CardHeader>
           <CardContent className="flex items-center justify-between">
             <p className="text-2xl font-bold">
-              {formatInr(salesSummary?.todaySales ?? 0)}
+              <AnimatedCounter
+                value={salesSummary?.todaySales ?? 0}
+                prefix="₹"
+                decimals={0}
+              />
             </p>
             <Link href="/vendor/pos">
               <Button size="sm">Open POS</Button>
@@ -204,7 +209,11 @@ export function CategoryWorkspace({
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold">
-              {formatInr(salesSummary?.monthlySales ?? 0)}
+              <AnimatedCounter
+                value={salesSummary?.monthlySales ?? 0}
+                prefix="₹"
+                decimals={0}
+              />
             </p>
             <p className="mt-1 text-xs text-slate-500">
               {salesSummary?.billCount ?? 0} total bills recorded
@@ -220,7 +229,11 @@ export function CategoryWorkspace({
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold">
-              {formatInr(salesSummary?.yearlySales ?? 0)}
+              <AnimatedCounter
+                value={salesSummary?.yearlySales ?? 0}
+                prefix="₹"
+                decimals={0}
+              />
             </p>
             <p className="mt-1 text-xs text-slate-500">
               <Link href="/vendor/customers" className="text-indigo-600 hover:underline">

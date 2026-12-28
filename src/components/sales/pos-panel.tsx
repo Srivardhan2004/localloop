@@ -24,6 +24,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  AnimatedCounter,
+  AnimatedUndoBanner,
+} from "@/components/ui/motion-primitives";
 import type { SalesProfitSummary } from "@/lib/sales/billing";
 import { buildUpiPaymentUri } from "@/lib/sales/upi";
 import { enqueueOfflineBill } from "@/lib/pwa/offline-sync";
@@ -163,6 +167,7 @@ export function PosPanel({
   const [refundTarget, setRefundTarget] = useState<SaleHistoryRow | null>(null);
   const [refundReason, setRefundReason] = useState("");
   const [refundRestock, setRefundRestock] = useState(true);
+  const [removedCartUndo, setRemovedCartUndo] = useState<CartItem | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -327,6 +332,8 @@ export function PosPanel({
     const rounded = Math.round(nextQty * 100) / 100;
     if (rounded <= 0) {
       if (removeIfZero) {
+        const target = cart.find((c) => c.key === key) ?? null;
+        if (target) setRemovedCartUndo(target);
         setCart((prev) => prev.filter((c) => c.key !== key));
       }
       return;
@@ -730,7 +737,9 @@ export function PosPanel({
             </p>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold">{formatInr(summary.todaySales)}</p>
+            <p className="text-2xl font-bold">
+              <AnimatedCounter value={summary.todaySales} prefix="₹" decimals={0} />
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -741,7 +750,7 @@ export function PosPanel({
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold">
-              {formatInr(summary.monthlySales)}
+              <AnimatedCounter value={summary.monthlySales} prefix="₹" decimals={0} />
             </p>
           </CardContent>
         </Card>
@@ -753,7 +762,7 @@ export function PosPanel({
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold">
-              {formatInr(summary.yearlySales)}
+              <AnimatedCounter value={summary.yearlySales} prefix="₹" decimals={0} />
             </p>
           </CardContent>
         </Card>
@@ -764,7 +773,9 @@ export function PosPanel({
             </p>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold">{summary.billCount}</p>
+            <p className="text-2xl font-bold">
+              <AnimatedCounter value={summary.billCount} />
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -1749,6 +1760,22 @@ export function PosPanel({
           )}
         </CardContent>
       </Card>
+
+      <AnimatedUndoBanner
+        open={Boolean(removedCartUndo)}
+        label={removedCartUndo ? `Removed "${removedCartUndo.name}"` : ""}
+        onUndo={() => {
+          if (removedCartUndo) {
+            setCart((prev) =>
+              prev.some((c) => c.key === removedCartUndo.key)
+                ? prev
+                : [...prev, removedCartUndo]
+            );
+            setRemovedCartUndo(null);
+          }
+        }}
+        onDismiss={() => setRemovedCartUndo(null)}
+      />
     </div>
   );
 }

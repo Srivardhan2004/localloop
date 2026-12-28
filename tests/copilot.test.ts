@@ -14,6 +14,11 @@ import {
   adminUpdateCustomRequestSchema,
   createCustomBusinessRequestSchema,
 } from "../src/lib/custom-requests/store.ts";
+import {
+  isDuplicateBillDispatch,
+  sendInvoiceRequestSchema,
+  updateVendorWhatsAppSchema,
+} from "../src/lib/whatsapp/multi-tenant.ts";
 
 describe("Phase 14+: Universal Role-Aware AI Copilot", () => {
   it("parses natural-language inventory insertion commands cleanly", () => {
@@ -225,6 +230,50 @@ describe("Phase 14+: Universal Role-Aware AI Copilot", () => {
         action: "create_business",
         status: "implementing",
         adminNotes: "Priority onboarding client",
+      }).success,
+      true
+    );
+  });
+
+  it("enforces multi-tenant WhatsApp vendor isolation & duplicate billId guard", () => {
+    const vendorId = "11111111-1111-4111-8111-111111111111";
+    const otherVendorId = "22222222-2222-4222-8222-222222222222";
+
+    const logs = [
+      {
+        id: "log-1",
+        businessId: vendorId,
+        billId: "BILL_101",
+        customerName: "Rahul",
+        customerPhoneE164: "+919876543210",
+        modeUsed: "vendor_linked" as const,
+        status: "sent" as const,
+        providerNote: "Sent",
+        createdAt: new Date().toISOString(),
+      },
+    ];
+
+    assert.equal(isDuplicateBillDispatch(logs, vendorId, "BILL_101"), true);
+    assert.equal(isDuplicateBillDispatch(logs, vendorId, "BILL_102"), false);
+    assert.equal(isDuplicateBillDispatch(logs, otherVendorId, "BILL_101"), false);
+
+    assert.equal(
+      sendInvoiceRequestSchema.safeParse({
+        vendorId,
+        billId: "BILL_101",
+        customer: { name: "Rahul", phone: "9876543210" },
+        invoiceUrl: "https://localloop-two-red.vercel.app/receipt/123",
+      }).success,
+      true
+    );
+
+    assert.equal(
+      updateVendorWhatsAppSchema.safeParse({
+        mode: "vendor_cloud_api",
+        vendorPhoneE164: "9876543210",
+        cloudPhoneNumberId: "1234567890",
+        autoSendReceipts: true,
+        requireCustomerConsent: true,
       }).success,
       true
     );

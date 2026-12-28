@@ -259,3 +259,194 @@
     color: #5eead4;
   }
 }
+
+/* ============================================================================
+   LocalLoop 13-Animation Interaction Suite (Same Layout, Fluid Motion)
+   ============================================================================ */
+:root {
+  --ll-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ll-ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 01. Button Press + 05. Magnetic Pull + 12. Interruptible Spring */
+.ll-btn-motion {
+  --ll-mx: 0px;
+  --ll-my: 0px;
+  --ll-scale: 1;
+  transform: translate3d(var(--ll-mx), var(--ll-my), 0) scale(var(--ll-scale));
+  transition:
+    transform 240ms var(--ll-ease-spring),
+    filter 180ms ease,
+    box-shadow 220ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
+  will-change: transform;
+}
+
+.ll-btn-motion:hover:not(:disabled) {
+  --ll-scale: 1.02;
+}
+
+.ll-btn-motion:active:not(:disabled) {
+  --ll-scale: 0.96;
+  transition-duration: 90ms;
+}
+
+/* 06. Mouse Spotlight Card */
+.ll-spotlight-card {
+  --spot-x: 50%;
+  --spot-y: 50%;
+  --spot-opacity: 0;
+  position: relative;
+  transition:
+    transform 260ms var(--ll-ease-spring),
+    border-color 240ms ease,
+    box-shadow 260ms ease;
+}
+
+.ll-spotlight-card::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: var(--spot-opacity);
+  transition: opacity 240ms ease;
+  background: radial-gradient(
+    420px circle at var(--spot-x) var(--spot-y),
+    rgba(255, 46, 147, 0.16),
+    rgba(142, 17, 186, 0.08) 42%,
+    transparent 75%
+  );
+  z-index: 0;
+}
+
+.ll-spotlight-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.ll-spotlight-card:hover {
+  --spot-opacity: 1;
+  border-color: rgba(244, 63, 142, 0.38);
+}
+
+/* 04. Expanding Cards (smooth interruptible height reveal) */
+.ll-expand-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 300ms var(--ll-ease-spring),
+    opacity 220ms ease;
+}
+
+.ll-expand-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ll-expand-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* 08. Expanding Action Button Label */
+.ll-expand-btn-label {
+  display: inline-grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns 260ms var(--ll-ease-spring),
+    opacity 200ms ease,
+    margin-left 220ms ease;
+}
+
+.ll-expand-btn:hover .ll-expand-btn-label,
+.ll-expand-btn:focus-visible .ll-expand-btn-label,
+.ll-expand-btn[data-expanded="true"] .ll-expand-btn-label {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  margin-left: 0.4rem;
+}
+
+.ll-expand-btn-label > span {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* 09. Slide Direction Entrances + 12. Interruptible */
+@keyframes llSlideFromRight {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes llSlideFromLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes llSlideUpToast {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes llUndoShrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.ll-slide-right {
+  animation: llSlideFromRight 280ms var(--ll-ease-spring) both;
+}
+
+.ll-slide-left {
+  animation: llSlideFromLeft 280ms var(--ll-ease-spring) both;
+}
+
+.ll-undo-toast {
+  animation: llSlideUpToast 260ms var(--ll-ease-spring) both;
+}
+
+.ll-undo-bar {
+  transform-origin: left center;
+  animation: llUndoShrink var(--ll-undo-ms, 5000ms) linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ll-btn-motion,
+  .ll-spotlight-card,
+  .ll-spotlight-card::before,
+  .ll-expand-grid,
+  .ll-expand-btn-label,
+  .ll-slide-right,
+  .ll-slide-left,
+  .ll-undo-toast,
+  .ll-undo-bar {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}

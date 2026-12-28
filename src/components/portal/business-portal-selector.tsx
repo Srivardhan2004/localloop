@@ -20,6 +20,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  AnimatedTabBar,
+  DirectionalSlide,
+} from "@/components/ui/motion-primitives";
 import { CUSTOM_MODULE_OPTIONS } from "@/lib/custom-requests/store";
 
 interface CategoryOption {
@@ -68,6 +72,7 @@ export function BusinessPortalSelector({
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"owner" | "staff" | "custom">("owner");
+  const [slideDir, setSlideDir] = useState<"left" | "right">("right");
 
   // Create business form for users who originally signed up as Customer
   const [newBizName, setNewBizName] = useState("");
@@ -229,10 +234,27 @@ export function BusinessPortalSelector({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <AnimatedTabBar
+          activeTab={mode}
+          onChange={(next, dir) => {
+            setMode(next);
+            setSlideDir(dir);
+            setError(null);
+          }}
+          tabs={[
+            { id: "owner", label: "Business Owner" },
+            { id: "staff", label: "Business Staff" },
+            { id: "custom", label: "Custom Business" },
+          ]}
+        />
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-3">
         <button
           type="button"
           onClick={() => {
+            setSlideDir("left");
             setMode("owner");
             setError(null);
           }}
@@ -299,6 +321,7 @@ export function BusinessPortalSelector({
         </div>
       )}
 
+      <DirectionalSlide slideKey={mode} direction={slideDir}>
       {mode === "owner" ? (
         <Card>
           <CardHeader>
@@ -727,6 +750,7 @@ export function BusinessPortalSelector({
           )}
         </div>
       )}
+      </DirectionalSlide>
     </div>
   );
 }

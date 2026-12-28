@@ -10,6 +10,7 @@ import {
   sendPhoneSimTextMessage,
   sendWhatsAppGatewayTextMessage,
 } from "./phone-sim-otp";
+import { dispatchVendorWhatsAppInvoice } from "@/lib/whatsapp/dispatch-invoice";
 
 export { getMsg91Status, toMsg91Mobile, type Msg91StatusSummary };
 
@@ -515,6 +516,7 @@ export interface TransactionalReceiptResult {
  * mobile number via MSG91 WhatsApp API v5 and/or MSG91 SMS Flow v5 after checkout.
  */
 export async function sendTransactionalReceiptMessage(params: {
+  businessId?: string;
   phoneE164: string;
   customerName: string;
   businessName: string;
@@ -523,6 +525,8 @@ export async function sendTransactionalReceiptMessage(params: {
   discountAmount: number;
   paymentMethod: string;
   receiptUrl: string;
+  consentGranted?: boolean;
+  forceResend?: boolean;
   channels?: { sms?: boolean; whatsapp?: boolean };
 }): Promise<TransactionalReceiptResult> {
   const sendSms = params.channels?.sms ?? true;
@@ -544,6 +548,43 @@ export async function sendTransactionalReceiptMessage(params: {
     };
   }
 
+  const runWhatsAppDispatch = async (): Promise<{ ok: boolean; note: string }> => {
+    if (!sendWhatsapp) return { ok: false, note: "" };
+    if (params.businessId) {
+      const vendorResult = await dispatchVendorWhatsAppInvoice({
+        vendorId: params.businessId,
+        billId: params.billNumber,
+        customerName: params.customerName,
+        customerPhoneE164: params.phoneE164,
+        invoiceUrl: params.receiptUrl,
+        messageText: summaryText,
+        consentGranted: params.consentGranted,
+        forceResend: params.forceResend,
+        allowPlatformFallback: false,
+      });
+      if (vendorResult.handled) {
+        return { ok: vendorResult.sent, note: vendorResult.note };
+      }
+    }
+
+    if (
+      (process.env.OPENWA_API_URL?.trim() &&
+        process.env.OPENWA_API_KEY?.trim()) ||
+      process.env.WHATSAPP_GATEWAY_URL?.trim() ||
+      process.env.WHATSAPP_BRIDGE_SECRET?.trim() ||
+      (process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() &&
+        process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim())
+    ) {
+      return sendWhatsAppGatewayTextMessage({
+        phoneE164: params.phoneE164,
+        messageText: summaryText,
+        vendorId: params.businessId ?? null,
+        billId: params.billNumber,
+      });
+    }
+    return { ok: false, note: "" };
+  };
+
   if (!authkey) {
     const [simRes, waRes] = await Promise.all([
       sendSms && getPhoneSimGatewayConfig().isConfigured
@@ -552,18 +593,7 @@ export async function sendTransactionalReceiptMessage(params: {
             messageText: summaryText,
           })
         : Promise.resolve({ ok: false, note: "" }),
-      sendWhatsapp &&
-      ((process.env.OPENWA_API_URL?.trim() &&
-        process.env.OPENWA_API_KEY?.trim()) ||
-        process.env.WHATSAPP_GATEWAY_URL?.trim() ||
-        process.env.WHATSAPP_BRIDGE_SECRET?.trim() ||
-        (process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() &&
-          process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim()))
-        ? sendWhatsAppGatewayTextMessage({
-            phoneE164: params.phoneE164,
-            messageText: summaryText,
-          })
-        : Promise.resolve({ ok: false, note: "" }),
+      runWhatsAppDispatch(),
     ]);
 
     if (simRes.ok || waRes.ok) {
@@ -714,19 +744,7 @@ export async function sendTransactionalReceiptMessage(params: {
           messageText: summaryText,
         })
       : Promise.resolve({ ok: false, note: "" }),
-    sendWhatsapp &&
-    !whatsappSent &&
-    ((process.env.OPENWA_API_URL?.trim() &&
-      process.env.OPENWA_API_KEY?.trim()) ||
-      process.env.WHATSAPP_GATEWAY_URL?.trim() ||
-      process.env.WHATSAPP_BRIDGE_SECRET?.trim() ||
-      (process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() &&
-        process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim()))
-      ? sendWhatsAppGatewayTextMessage({
-          phoneE164: params.phoneE164,
-          messageText: summaryText,
-        })
-      : Promise.resolve({ ok: false, note: "" }),
+    !whatsappSent ? runWhatsAppDispatch() : Promise.resolve({ ok: false, note: "" }),
   ]);
 
   if (simRes.ok) {

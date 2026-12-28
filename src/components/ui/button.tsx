@@ -1,3 +1,5 @@
+"use client";
+
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -27,18 +29,47 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /** Enables desktop magnetic cursor pull (Design #5) */
+  magnetic?: boolean;
 }
 
 export function Button({
   className,
   variant = "primary",
   size = "md",
+  magnetic,
+  onMouseMove,
+  onMouseLeave,
   ...props
 }: ButtonProps) {
+  const enableMagnetic =
+    magnetic ?? (variant === "primary" || variant === "secondary");
+
+  function handleMouseMove(e: React.MouseEvent<HTMLButtonElement>) {
+    if (enableMagnetic && !props.disabled) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const dx = ((e.clientX - rect.left) / rect.width - 0.5) * 6;
+      const dy = ((e.clientY - rect.top) / rect.height - 0.5) * 4;
+      e.currentTarget.style.setProperty("--ll-mx", `${dx.toFixed(1)}px`);
+      e.currentTarget.style.setProperty("--ll-my", `${dy.toFixed(1)}px`);
+    }
+    onMouseMove?.(e);
+  }
+
+  function handleMouseLeave(e: React.MouseEvent<HTMLButtonElement>) {
+    if (enableMagnetic) {
+      e.currentTarget.style.setProperty("--ll-mx", "0px");
+      e.currentTarget.style.setProperty("--ll-my", "0px");
+    }
+    onMouseLeave?.(e);
+  }
+
   return (
     <button
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-500 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer",
+        "ll-btn-motion inline-flex items-center justify-center gap-2 rounded-lg font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-500 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer",
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         className

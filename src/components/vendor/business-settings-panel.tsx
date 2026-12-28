@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Plus, Save } from "lucide-react";
 import { AccountDataControlsCard } from "@/components/account/account-danger-card";
+import { VendorWhatsAppCard } from "@/components/vendor/vendor-whatsapp-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -539,6 +540,8 @@ export function BusinessSettingsPanel({
           </form>
         </CardContent>
       </Card>
+
+      <VendorWhatsAppCard />
 
       <AccountDataControlsCard allowExport={true} />
     </div>

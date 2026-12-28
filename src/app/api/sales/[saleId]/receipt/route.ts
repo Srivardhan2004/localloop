@@ -73,6 +73,7 @@ export async function POST(
   const wantWhatsapp = parsed.data.channels.includes("whatsapp");
 
   const receiptDelivery = await sendTransactionalReceiptMessage({
+    businessId: access.actor.businessId,
     phoneE164: targetPhone,
     customerName: sale.customer_name || "Customer",
     businessName: access.actor.businessName,
@@ -81,6 +82,7 @@ export async function POST(
     discountAmount: Number(sale.discount_amount ?? 0),
     paymentMethod: sale.payment_method || "cash",
     receiptUrl,
+    forceResend: true,
     channels: { sms: wantSms, whatsapp: wantWhatsapp },
   });
 
