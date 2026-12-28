@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
   MailCheck,
   Megaphone,
+  QrCode,
   Send,
   ShieldCheck,
   Users,
@@ -240,6 +242,20 @@ export function CampaignsPanel() {
           <span>{notice}</span>
         </div>
       )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pink-500/30 bg-[#19082d]/80 px-4 py-2.5 text-xs">
+        <span className="text-[#dfd2f2]">
+          <strong className="text-white">Send offers from your own WhatsApp number:</strong>{" "}
+          Scan QR once to connect your WhatsApp or WhatsApp Business App.
+        </span>
+        <Link
+          href="/vendor/settings"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#8e11ba] to-[#e11d74] px-3 py-1.5 font-semibold text-white hover:brightness-110"
+        >
+          <QrCode className="h-3.5 w-3.5" />
+          Connect Shop WhatsApp QR
+        </Link>
+      </div>
 
       {/* Audience & Quota Summary */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

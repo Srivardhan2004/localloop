@@ -13,7 +13,17 @@ import {
   type VendorWhatsAppConfig,
 } from "@/lib/whatsapp/multi-tenant";
 
-export async function GET() {
+function resolveBridgeServerConfig() {
+  const url = process.env.OPENWA_API_URL?.trim().replace(/\/+$/, "") || "";
+  const secret = (
+    process.env.OPENWA_API_KEY ||
+    process.env.WHATSAPP_BRIDGE_SECRET ||
+    ""
+  ).trim();
+  return { url, secret, configured: Boolean(url && secret) };
+}
+
+export async function GET(request: Request) {
   const ctx = await getCurrentUserContext();
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -27,15 +37,76 @@ export async function GET() {
     return NextResponse.json({ error: "Business not found." }, { status: 404 });
   }
 
+  const wantsQr = new URL(request.url).searchParams.get("qr") === "1";
+  const bridge = resolveBridgeServerConfig();
+  const admin = createAdminClient();
+
   const [config, logs, sessionRes] = await Promise.all([
     loadVendorWhatsAppConfig(business.id),
     loadVendorWhatsAppLogs(business.id),
-    createAdminClient()
+    admin
       .from("platform_settings")
       .select("value")
       .eq("key", `whatsapp_vendor_session:${business.id}`)
       .maybeSingle(),
   ]);
+
+  let qrDataUrl: string | null = null;
+  let pairingCode: string | null = null;
+  let liveConnected: boolean | null = null;
+  let liveUser: string | null = null;
+  let bridgeReachable = false;
+
+  if (wantsQr && bridge.configured) {
+    try {
+      const res = await fetch(
+        `${bridge.url}/api/v1/vendors/${encodeURIComponent(business.id)}/status?init=1&secret=${encodeURIComponent(bridge.secret)}`,
+        {
+          headers: {
+            "x-api-key": bridge.secret,
+            Authorization: `Bearer ${bridge.secret}`,
+          },
+          signal: AbortSignal.timeout(6500),
+        }
+      );
+      if (res.ok) {
+        const st = (await res.json()) as {
+          connected?: boolean;
+          user?: string | null;
+          qrDataUrl?: string | null;
+          pairingCode?: string | null;
+        };
+        bridgeReachable = true;
+        liveConnected = Boolean(st.connected);
+        liveUser = st.user ?? null;
+        qrDataUrl = st.qrDataUrl ?? null;
+        pairingCode = st.pairingCode ?? null;
+
+        // Auto-activate vendor_linked once connected via QR scan
+        if (liveConnected && config.mode !== "vendor_linked") {
+          const updated: VendorWhatsAppConfig = {
+            ...config,
+            mode: "vendor_linked",
+            autoSendReceipts: true,
+            connectionStatus: "connected",
+            connectedJid: liveUser,
+            updatedAt: new Date().toISOString(),
+          };
+          await admin.from("platform_settings").upsert(
+            {
+              key: vendorWaConfigSettingKey(business.id),
+              value: updated,
+              description: `Isolated WhatsApp config for ${business.name}`,
+              updated_by: ctx.userId,
+            },
+            { onConflict: "key" }
+          );
+        }
+      }
+    } catch {
+      bridgeReachable = false;
+    }
+  }
 
   const liveSession = (sessionRes.data?.value ?? null) as {
     connected?: boolean;
@@ -43,21 +114,25 @@ export async function GET() {
     updatedAt?: string;
   } | null;
 
+  const isConnected =
+    liveConnected !== null
+      ? liveConnected
+      : Boolean(liveSession?.connected || config.connectionStatus === "connected");
+
   return NextResponse.json({
     businessId: business.id,
     businessName: business.name,
-    openWaUrlConfigured: Boolean(
-      process.env.OPENWA_API_URL?.trim() && process.env.OPENWA_API_KEY?.trim()
-    ),
+    openWaUrlConfigured: bridge.configured,
+    bridgeReachable,
+    qrDataUrl,
+    pairingCode,
     config: {
       ...config,
       cloudAccessTokenMasked: maskSecretToken(config.cloudAccessToken),
       cloudAccessToken: "",
       hasCloudAccessToken: Boolean(config.cloudAccessToken),
-      connectionStatus: liveSession?.connected
-        ? "connected"
-        : config.connectionStatus,
-      connectedJid: liveSession?.connectedJid ?? config.connectedJid,
+      connectionStatus: isConnected ? "connected" : config.connectionStatus,
+      connectedJid: liveUser ?? liveSession?.connectedJid ?? config.connectedJid,
     },
     logs: logs.slice(0, 25),
   });
@@ -99,7 +174,6 @@ export async function PATCH(request: Request) {
     mode: d.mode,
     vendorPhoneE164: d.vendorPhoneE164,
     cloudPhoneNumberId: d.cloudPhoneNumberId,
-    // Keep existing secret token when owner leaves password field blank
     cloudAccessToken: d.cloudAccessToken.trim() || existing.cloudAccessToken,
     cloudTemplateName: d.cloudTemplateName,
     cloudTemplateLang: d.cloudTemplateLang || "en_US",
@@ -134,7 +208,7 @@ export async function PATCH(request: Request) {
   });
 }
 
-/** Requests an isolated 8-digit WhatsApp pairing code for this vendor if OPENWA_API_URL is live */
+/** Requests 8-digit pairing code or auto-enables vendor_linked QR mode */
 export async function POST(request: Request) {
   const ctx = await getCurrentUserContext();
   if (!ctx) {
@@ -149,41 +223,62 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Business not found." }, { status: 404 });
   }
 
-  let body: { phone?: string };
+  let body: {
+    phone?: string;
+    action?: "pair" | "enable_qr" | "mark_connected";
+    connectedJid?: string;
+  };
   try {
-    body = (await request.json()) as { phone?: string };
+    body = (await request.json()) as {
+      phone?: string;
+      action?: "pair" | "enable_qr" | "mark_connected";
+      connectedJid?: string;
+    };
   } catch {
     body = {};
   }
 
-  const openWaUrl = process.env.OPENWA_API_URL?.trim();
-  const openWaKey = (
-    process.env.OPENWA_API_KEY ||
-    process.env.WHATSAPP_BRIDGE_SECRET ||
-    ""
-  ).trim();
+  const admin = createAdminClient();
+  const existing = await loadVendorWhatsAppConfig(business.id);
 
-  if (!openWaUrl || !openWaKey) {
-    return NextResponse.json(
+  if (body.action === "enable_qr" || body.action === "mark_connected") {
+    const updated: VendorWhatsAppConfig = {
+      ...existing,
+      mode: "vendor_linked",
+      autoSendReceipts: true,
+      connectionStatus:
+        body.action === "mark_connected" ? "connected" : existing.connectionStatus,
+      connectedJid: body.connectedJid ?? existing.connectedJid,
+      updatedAt: new Date().toISOString(),
+    };
+    await admin.from("platform_settings").upsert(
       {
-        error:
-          "Cloud bridge URL (OPENWA_API_URL) not set on Vercel yet. Open your bridge at /qr?vendorId=" +
-          business.id +
-          "&secret=YOUR_BRIDGE_SECRET to link this shop's WhatsApp.",
+        key: vendorWaConfigSettingKey(business.id),
+        value: updated,
+        updated_by: ctx.userId,
       },
+      { onConflict: "key" }
+    );
+    return NextResponse.json({ ok: true, mode: "vendor_linked" });
+  }
+
+  const bridge = resolveBridgeServerConfig();
+  if (!bridge.configured) {
+    return NextResponse.json(
+      { needLocalBridge: true, vendorId: business.id },
       { status: 503 }
     );
   }
 
   try {
     const res = await fetch(
-      `${openWaUrl.replace(/\/+$/, "")}/api/v1/vendors/${encodeURIComponent(business.id)}/pair`,
+      `${bridge.url}/api/v1/vendors/${encodeURIComponent(business.id)}/pair`,
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-api-key": openWaKey,
-          Authorization: `Bearer ${openWaKey}`,
+          "x-api-key": bridge.secret,
+          Authorization: `Bearer ${bridge.secret}`,
         },
         body: JSON.stringify({ phone: body.phone || business.phone_e164 }),
         signal: AbortSignal.timeout(8000),

@@ -197,6 +197,8 @@ export function BusinessSettingsPanel({
         </div>
       )}
 
+      <VendorWhatsAppCard />
+
       <form onSubmit={handleSaveProfile} className="space-y-6">
         <Card>
           <CardHeader>
@@ -540,8 +542,6 @@ export function BusinessSettingsPanel({
           </form>
         </CardContent>
       </Card>
-
-      <VendorWhatsAppCard />
 
       <AccountDataControlsCard allowExport={true} />
     </div>
