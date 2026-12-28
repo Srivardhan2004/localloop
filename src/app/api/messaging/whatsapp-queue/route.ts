@@ -4,18 +4,24 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   ackWhatsAppBridgeQueue,
+  clearVendorQrRequests,
+  pullVendorQrRequests,
   pullWhatsAppBridgeQueue,
 } from "@/lib/messaging/phone-sim-otp";
 
+const vendorSnapshotSchema = z.object({
+  vendorId: z.string().min(1).max(120),
+  connected: z.boolean(),
+  connectedJid: z.string().nullable().optional(),
+  qrDataUrl: z.string().nullable().optional(),
+  pairingCode: z.string().nullable().optional(),
+});
+
 const ackSchema = z.object({
   ackIds: z.array(z.string().min(1)).default([]),
-  vendorSession: z
-    .object({
-      vendorId: z.string().min(1).max(120),
-      connected: z.boolean(),
-      connectedJid: z.string().nullable().optional(),
-    })
-    .optional(),
+  vendorSession: vendorSnapshotSchema.optional(),
+  vendorSnapshots: z.array(vendorSnapshotSchema).max(50).optional(),
+  clearQrVendorIds: z.array(z.string().min(1)).max(50).optional(),
 });
 
 function isAuthorizedBridgeRequest(request: Request): boolean {
@@ -49,8 +55,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const items = await pullWhatsAppBridgeQueue();
-  return NextResponse.json({ ok: true, items });
+  const [items, qrRequests] = await Promise.all([
+    pullWhatsAppBridgeQueue(),
+    pullVendorQrRequests(),
+  ]);
+  return NextResponse.json({ ok: true, items, qrRequests });
 }
 
 export async function POST(request: Request) {
@@ -74,7 +83,7 @@ export async function POST(request: Request) {
   const parsed = ackSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Provide ackIds array or vendorSession update." },
+      { error: "Provide ackIds array or vendorSnapshots update." },
       { status: 400 }
     );
   }
@@ -83,29 +92,44 @@ export async function POST(request: Request) {
     await ackWhatsAppBridgeQueue(parsed.data.ackIds);
   }
 
-  if (parsed.data.vendorSession) {
+  const snapshots = [
+    ...(parsed.data.vendorSession ? [parsed.data.vendorSession] : []),
+    ...(parsed.data.vendorSnapshots ?? []),
+  ];
+
+  if (snapshots.length > 0) {
     const admin = createAdminClient();
-    const cleanVendorId = parsed.data.vendorSession.vendorId.trim();
-    if (cleanVendorId && cleanVendorId !== "default") {
-      await admin.from("platform_settings").upsert(
-        {
-          key: `whatsapp_vendor_session:${cleanVendorId}`,
-          value: {
-            vendorId: cleanVendorId,
-            connected: parsed.data.vendorSession.connected,
-            connectedJid: parsed.data.vendorSession.connectedJid ?? null,
-            updatedAt: new Date().toISOString(),
-          },
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "key" }
-      );
-    }
+    const nowIso = new Date().toISOString();
+    await Promise.all(
+      snapshots
+        .filter((s) => s.vendorId.trim() && s.vendorId.trim() !== "default")
+        .map((s) =>
+          admin.from("platform_settings").upsert(
+            {
+              key: `whatsapp_vendor_session:${s.vendorId.trim()}`,
+              value: {
+                vendorId: s.vendorId.trim(),
+                connected: s.connected,
+                connectedJid: s.connectedJid ?? null,
+                qrDataUrl: s.connected ? null : s.qrDataUrl ?? null,
+                pairingCode: s.connected ? null : s.pairingCode ?? null,
+                updatedAt: nowIso,
+              },
+              updated_at: nowIso,
+            },
+            { onConflict: "key" }
+          )
+        )
+    );
+  }
+
+  if (parsed.data.clearQrVendorIds && parsed.data.clearQrVendorIds.length > 0) {
+    await clearVendorQrRequests(parsed.data.clearQrVendorIds);
   }
 
   return NextResponse.json({
     ok: true,
     cleared: parsed.data.ackIds.length,
-    vendorSynced: Boolean(parsed.data.vendorSession),
+    syncedVendors: snapshots.length,
   });
 }

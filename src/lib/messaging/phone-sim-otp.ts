@@ -186,6 +186,98 @@ export async function ackWhatsAppBridgeQueue(ids: string[]): Promise<void> {
   });
 }
 
+export interface VendorQrLinkRequest {
+  vendorId: string;
+  action: "qr" | "pair";
+  phone?: string;
+  requestedAt: string;
+  expiresAt: string;
+}
+
+const WHATSAPP_QR_REQUESTS_KEY = "whatsapp_vendor_qr_requests";
+
+export async function enqueueVendorQrRequest(params: {
+  vendorId: string;
+  action: "qr" | "pair";
+  phone?: string;
+}): Promise<void> {
+  const admin = createAdminClient();
+  const nowMs = Date.now();
+  const { data: row } = await admin
+    .from("platform_settings")
+    .select("value")
+    .eq("key", WHATSAPP_QR_REQUESTS_KEY)
+    .maybeSingle();
+
+  const existing = Array.isArray(row?.value)
+    ? (row.value as VendorQrLinkRequest[]).filter(
+        (r) =>
+          r.vendorId !== params.vendorId &&
+          new Date(r.expiresAt).getTime() > nowMs
+      )
+    : [];
+
+  const nextReq: VendorQrLinkRequest = {
+    vendorId: params.vendorId,
+    action: params.action,
+    phone: params.phone,
+    requestedAt: new Date(nowMs).toISOString(),
+    expiresAt: new Date(nowMs + 5 * 60 * 1000).toISOString(),
+  };
+
+  await admin.from("platform_settings").upsert(
+    {
+      key: WHATSAPP_QR_REQUESTS_KEY,
+      value: [nextReq, ...existing].slice(0, 50),
+      updated_at: new Date(nowMs).toISOString(),
+    },
+    { onConflict: "key" }
+  );
+}
+
+export async function pullVendorQrRequests(): Promise<VendorQrLinkRequest[]> {
+  const admin = createAdminClient();
+  const nowMs = Date.now();
+  const { data: row } = await admin
+    .from("platform_settings")
+    .select("value")
+    .eq("key", WHATSAPP_QR_REQUESTS_KEY)
+    .maybeSingle();
+
+  return Array.isArray(row?.value)
+    ? (row.value as VendorQrLinkRequest[]).filter(
+        (r) => new Date(r.expiresAt).getTime() > nowMs
+      )
+    : [];
+}
+
+export async function clearVendorQrRequests(vendorIds: string[]): Promise<void> {
+  if (vendorIds.length === 0) return;
+  const set = new Set(vendorIds);
+  const admin = createAdminClient();
+  const nowMs = Date.now();
+  const { data: row } = await admin
+    .from("platform_settings")
+    .select("value")
+    .eq("key", WHATSAPP_QR_REQUESTS_KEY)
+    .maybeSingle();
+
+  const remaining = Array.isArray(row?.value)
+    ? (row.value as VendorQrLinkRequest[]).filter(
+        (r) => !set.has(r.vendorId) && new Date(r.expiresAt).getTime() > nowMs
+      )
+    : [];
+
+  await admin.from("platform_settings").upsert(
+    {
+      key: WHATSAPP_QR_REQUESTS_KEY,
+      value: remaining,
+      updated_at: new Date(nowMs).toISOString(),
+    },
+    { onConflict: "key" }
+  );
+}
+
 function maskPhoneForAudit(phoneE164: string): string {
   if (phoneE164.length < 6) return "***";
   return `${phoneE164.slice(0, 4)}****${phoneE164.slice(-4)}`;

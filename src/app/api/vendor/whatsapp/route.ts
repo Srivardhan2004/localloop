@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { isWhatsAppBridgeOnline } from "@/lib/ai/supervisor";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
 import { hasRequiredRole } from "@/lib/auth/roles";
+import { enqueueVendorQrRequest } from "@/lib/messaging/phone-sim-otp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   loadVendorWhatsAppConfig,
@@ -41,7 +43,7 @@ export async function GET(request: Request) {
   const bridge = resolveBridgeServerConfig();
   const admin = createAdminClient();
 
-  const [config, logs, sessionRes] = await Promise.all([
+  const [config, logs, sessionRes, hbRes] = await Promise.all([
     loadVendorWhatsAppConfig(business.id),
     loadVendorWhatsAppLogs(business.id),
     admin
@@ -49,14 +51,26 @@ export async function GET(request: Request) {
       .select("value")
       .eq("key", `whatsapp_vendor_session:${business.id}`)
       .maybeSingle(),
+    admin
+      .from("platform_settings")
+      .select("value, updated_at")
+      .eq("key", "whatsapp_bridge_heartbeat")
+      .maybeSingle(),
   ]);
+
+  const hbLastSeen =
+    (hbRes.data?.value as { lastSeenAt?: string } | undefined)?.lastSeenAt ??
+    hbRes.data?.updated_at ??
+    null;
+  const bridgeOnline = isWhatsAppBridgeOnline(hbLastSeen);
 
   let qrDataUrl: string | null = null;
   let pairingCode: string | null = null;
   let liveConnected: boolean | null = null;
   let liveUser: string | null = null;
-  let bridgeReachable = false;
+  let bridgeReachable = bridgeOnline;
 
+  // 1. Direct server push if OPENWA_API_URL is set on Vercel
   if (wantsQr && bridge.configured) {
     try {
       const res = await fetch(
@@ -81,57 +95,71 @@ export async function GET(request: Request) {
         liveUser = st.user ?? null;
         qrDataUrl = st.qrDataUrl ?? null;
         pairingCode = st.pairingCode ?? null;
-
-        // Auto-activate vendor_linked once connected via QR scan
-        if (liveConnected && config.mode !== "vendor_linked") {
-          const updated: VendorWhatsAppConfig = {
-            ...config,
-            mode: "vendor_linked",
-            autoSendReceipts: true,
-            connectionStatus: "connected",
-            connectedJid: liveUser,
-            updatedAt: new Date().toISOString(),
-          };
-          await admin.from("platform_settings").upsert(
-            {
-              key: vendorWaConfigSettingKey(business.id),
-              value: updated,
-              description: `Isolated WhatsApp config for ${business.name}`,
-              updated_by: ctx.userId,
-            },
-            { onConflict: "key" }
-          );
-        }
       }
     } catch {
-      bridgeReachable = false;
+      // Fallback gracefully to Supabase QR relay
     }
+  }
+
+  // 2. Zero-tunnel Supabase Relay fallback (works on Mobile & Laptop without localhost or cloud URL!)
+  if (wantsQr && !qrDataUrl && liveConnected !== true) {
+    await enqueueVendorQrRequest({ vendorId: business.id, action: "qr" });
   }
 
   const liveSession = (sessionRes.data?.value ?? null) as {
     connected?: boolean;
     connectedJid?: string | null;
+    qrDataUrl?: string | null;
+    pairingCode?: string | null;
     updatedAt?: string;
   } | null;
+
+  if (!qrDataUrl && liveSession?.qrDataUrl) {
+    qrDataUrl = liveSession.qrDataUrl;
+  }
+  if (!pairingCode && liveSession?.pairingCode) {
+    pairingCode = liveSession.pairingCode;
+  }
 
   const isConnected =
     liveConnected !== null
       ? liveConnected
-      : Boolean(liveSession?.connected || config.connectionStatus === "connected");
+      : Boolean(liveSession?.connected);
+
+  if (isConnected && (config.mode !== "vendor_linked" || config.connectionStatus !== "connected")) {
+    const updated: VendorWhatsAppConfig = {
+      ...config,
+      mode: "vendor_linked",
+      autoSendReceipts: true,
+      connectionStatus: "connected",
+      connectedJid: liveUser ?? liveSession?.connectedJid ?? config.connectedJid,
+      updatedAt: new Date().toISOString(),
+    };
+    await admin.from("platform_settings").upsert(
+      {
+        key: vendorWaConfigSettingKey(business.id),
+        value: updated,
+        description: `Isolated WhatsApp config for ${business.name}`,
+        updated_by: ctx.userId,
+      },
+      { onConflict: "key" }
+    );
+  }
 
   return NextResponse.json({
     businessId: business.id,
     businessName: business.name,
     openWaUrlConfigured: bridge.configured,
     bridgeReachable,
-    qrDataUrl,
-    pairingCode,
+    bridgeLastSeenAt: hbLastSeen,
+    qrDataUrl: isConnected ? null : qrDataUrl,
+    pairingCode: isConnected ? null : pairingCode,
     config: {
       ...config,
       cloudAccessTokenMasked: maskSecretToken(config.cloudAccessToken),
       cloudAccessToken: "",
       hasCloudAccessToken: Boolean(config.cloudAccessToken),
-      connectionStatus: isConnected ? "connected" : config.connectionStatus,
+      connectionStatus: isConnected ? "connected" : "disconnected",
       connectedJid: liveUser ?? liveSession?.connectedJid ?? config.connectedJid,
     },
     logs: logs.slice(0, 25),
@@ -208,7 +236,7 @@ export async function PATCH(request: Request) {
   });
 }
 
-/** Requests 8-digit pairing code or auto-enables vendor_linked QR mode */
+/** Triggers QR or 8-digit pairing code over HTTPS OR Supabase QR Relay (works on Mobile & Laptop) */
 export async function POST(request: Request) {
   const ctx = await getCurrentUserContext();
   if (!ctx) {
@@ -259,43 +287,47 @@ export async function POST(request: Request) {
       },
       { onConflict: "key" }
     );
+    if (body.action === "enable_qr") {
+      await enqueueVendorQrRequest({ vendorId: business.id, action: "qr" });
+    }
     return NextResponse.json({ ok: true, mode: "vendor_linked" });
   }
 
   const bridge = resolveBridgeServerConfig();
-  if (!bridge.configured) {
-    return NextResponse.json(
-      { needLocalBridge: true, vendorId: business.id },
-      { status: 503 }
-    );
+  if (bridge.configured) {
+    try {
+      const res = await fetch(
+        `${bridge.url}/api/v1/vendors/${encodeURIComponent(business.id)}/pair`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": bridge.secret,
+            Authorization: `Bearer ${bridge.secret}`,
+          },
+          body: JSON.stringify({ phone: body.phone || business.phone_e164 }),
+          signal: AbortSignal.timeout(8000),
+        }
+      );
+      const json = await res.json();
+      if (res.ok) {
+        return NextResponse.json({ ok: true, code: json.code, vendorId: business.id });
+      }
+    } catch {
+      // Fallback gracefully to Supabase relay
+    }
   }
 
-  try {
-    const res = await fetch(
-      `${bridge.url}/api/v1/vendors/${encodeURIComponent(business.id)}/pair`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": bridge.secret,
-          Authorization: `Bearer ${bridge.secret}`,
-        },
-        body: JSON.stringify({ phone: body.phone || business.phone_e164 }),
-        signal: AbortSignal.timeout(8000),
-      }
-    );
-    const json = await res.json();
-    if (!res.ok) {
-      return NextResponse.json(
-        { error: json.error || "Failed to generate pairing code." },
-        { status: res.status }
-      );
-    }
-    return NextResponse.json({ ok: true, code: json.code, vendorId: business.id });
-  } catch {
-    return NextResponse.json(
-      { error: "Messaging bridge is unreachable right now." },
-      { status: 503 }
-    );
-  }
+  // Enqueue 8-digit pairing request via Supabase relay (picks up within 1s)
+  await enqueueVendorQrRequest({
+    vendorId: business.id,
+    action: "pair",
+    phone: body.phone || business.phone_e164,
+  });
+
+  return NextResponse.json({
+    ok: true,
+    queued: true,
+    vendorId: business.id,
+  });
 }

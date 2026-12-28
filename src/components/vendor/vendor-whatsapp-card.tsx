@@ -10,6 +10,7 @@ import {
   Save,
   ShieldCheck,
   Smartphone,
+  WifiOff,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ interface VendorWaState {
   businessName: string;
   openWaUrlConfigured: boolean;
   bridgeReachable?: boolean;
+  bridgeLastSeenAt?: string | null;
   qrDataUrl?: string | null;
   pairingCode?: string | null;
   config: {
@@ -52,18 +54,15 @@ interface VendorWaState {
 export function VendorWhatsAppCard() {
   const [data, setData] = useState<VendorWaState | null>(null);
   const [loading, setLoading] = useState(true);
-  const [qrLoading, setQrLoading] = useState(false);
+  const [waitingForQr, setWaitingForQr] = useState(false);
+  const [waitingForPair, setWaitingForPair] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [showPhonePair, setShowPhonePair] = useState(false);
   const [vendorPhone, setVendorPhone] = useState("");
   const [liveConnected, setLiveConnected] = useState(false);
   const [liveUser, setLiveUser] = useState<string | null>(null);
-
-  // Local desktop / mobile fallback config (only shown when cloud bridge URL isn't set on Vercel)
-  const [needsLocalSetup, setNeedsLocalSetup] = useState(false);
-  const [bridgeUrl, setBridgeUrl] = useState("http://localhost:4040");
-  const [bridgeSecretInput, setBridgeSecretInput] = useState("");
+  const [bridgeOnline, setBridgeOnline] = useState(true);
 
   // Advanced / Meta Cloud API state
   const [mode, setMode] = useState<VendorWhatsAppMode>("vendor_linked");
@@ -86,12 +85,27 @@ export function VendorWhatsAppCard() {
     setCloudTemplate(json.config.cloudTemplateName);
     setAutoSendReceipts(json.config.autoSendReceipts);
     setRequireConsent(json.config.requireCustomerConsent);
-    if (json.config.connectionStatus === "connected") {
-      setLiveConnected(true);
-      setLiveUser(json.config.connectedJid);
+    setBridgeOnline(Boolean(json.bridgeReachable));
+
+    const isConn = json.config.connectionStatus === "connected";
+    setLiveConnected(isConn);
+    setLiveUser(json.config.connectedJid);
+
+    if (isConn) {
+      setQrDataUrl(null);
+      setPairingCode(null);
+      setWaitingForQr(false);
+      setWaitingForPair(false);
+    } else {
+      if (json.qrDataUrl) {
+        setQrDataUrl(json.qrDataUrl);
+        setWaitingForQr(false);
+      }
+      if (json.pairingCode) {
+        setPairingCode(json.pairingCode);
+        setWaitingForPair(false);
+      }
     }
-    if (json.qrDataUrl) setQrDataUrl(json.qrDataUrl);
-    if (json.pairingCode) setPairingCode(json.pairingCode);
   }
 
   async function refreshStatus() {
@@ -111,18 +125,7 @@ export function VendorWhatsAppCard() {
     fetch("/api/vendor/whatsapp", { cache: "no-store" })
       .then((res) => (res.ok ? (res.json() as Promise<VendorWaState>) : null))
       .then((json) => {
-        if (!active) return;
-        const savedUrl =
-          typeof window !== "undefined"
-            ? window.localStorage.getItem("ll_wa_bridge_url")
-            : null;
-        const savedSecret =
-          typeof window !== "undefined"
-            ? window.localStorage.getItem("ll_wa_bridge_secret")
-            : null;
-        if (savedUrl) setBridgeUrl(savedUrl);
-        if (savedSecret) setBridgeSecretInput(savedSecret);
-        if (json) applyState(json);
+        if (active && json) applyState(json);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -132,219 +135,96 @@ export function VendorWhatsAppCard() {
     };
   }, []);
 
-  // Poll automatically every 3 seconds while a QR code is visible so scan flips straight to Connected
+  // Poll cleanly via HTTPS (Supabase Relay + Cloud Bridge) when generating/scanning QR or pairing code
   useEffect(() => {
-    if (!qrDataUrl || liveConnected || !data?.businessId) return;
+    if ((!waitingForQr && !waitingForPair && !qrDataUrl && !pairingCode) || liveConnected) {
+      return;
+    }
     const timer = setInterval(async () => {
       try {
-        if (data.openWaUrlConfigured) {
-          const res = await fetch("/api/vendor/whatsapp?qr=1", {
-            cache: "no-store",
-          });
-          if (res.ok) {
-            const json = (await res.json()) as VendorWaState;
-            applyState(json);
-            if (json.config.connectionStatus === "connected") {
-              setQrDataUrl(null);
-              setNotice(
-                "WhatsApp Connected! Receipts and Offers now go directly from your WhatsApp number."
-              );
-            }
-          }
-          return;
-        }
-
-        const base = bridgeUrl.trim().replace(/\/+$/, "");
-        const headers: Record<string, string> = {};
-        if (bridgeSecretInput.trim()) {
-          headers["x-api-key"] = bridgeSecretInput.trim();
-          headers.Authorization = `Bearer ${bridgeSecretInput.trim()}`;
-        }
-        const res = await fetch(
-          `${base}/api/v1/vendors/${encodeURIComponent(data.businessId)}/status?init=1`,
-          { headers }
-        );
-        if (res.ok) {
-          const st = (await res.json()) as {
-            connected?: boolean;
-            user?: string | null;
-            qrDataUrl?: string | null;
-          };
-          if (st.qrDataUrl) setQrDataUrl(st.qrDataUrl);
-          if (st.connected) {
-            setLiveConnected(true);
-            setLiveUser(st.user ?? null);
-            setQrDataUrl(null);
-            setNotice(
-              "WhatsApp Connected! Receipts and Offers now go directly from your WhatsApp number."
-            );
-            await fetch("/api/vendor/whatsapp", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                action: "mark_connected",
-                connectedJid: st.user ?? null,
-              }),
-            });
-          }
-        }
-      } catch {
-        // Silent retry next tick
-      }
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [qrDataUrl, liveConnected, data, bridgeUrl, bridgeSecretInput]);
-
-  async function startQrConnect() {
-    if (!data?.businessId) return;
-    setQrLoading(true);
-    setError(null);
-    setNotice(null);
-
-    try {
-      // Ensure shop mode is automatically saved as vendor_linked
-      await fetch("/api/vendor/whatsapp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "enable_qr" }),
-      });
-
-      // 1. Hosted Cloud Bridge mode (zero URL/secret needed by shopkeeper!)
-      if (data.openWaUrlConfigured) {
         const res = await fetch("/api/vendor/whatsapp?qr=1", {
           cache: "no-store",
         });
+        if (!res.ok) return;
         const json = (await res.json()) as VendorWaState;
         applyState(json);
         if (json.config.connectionStatus === "connected") {
           setNotice(
-            "Your shop WhatsApp is already Connected! Receipts & Offers send from your number automatically."
-          );
-        } else if (json.qrDataUrl) {
-          setNotice(
-            "Open WhatsApp (or WhatsApp Business) on your phone → Linked Devices → Link a Device → Scan this QR."
-          );
-        } else {
-          setNotice("Preparing WhatsApp QR code... wait 2 seconds and click Scan QR again.");
-        }
-        return;
-      }
-
-      // 2. Direct Local / Desktop / Mobile Bridge fallback (remember credentials locally)
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem("ll_wa_bridge_url", bridgeUrl.trim());
-        if (bridgeSecretInput.trim()) {
-          window.localStorage.setItem(
-            "ll_wa_bridge_secret",
-            bridgeSecretInput.trim()
+            "WhatsApp Connected! Receipts and Offers now send directly from your shop number."
           );
         }
+      } catch {
+        // Retry next tick
       }
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [waitingForQr, waitingForPair, qrDataUrl, pairingCode, liveConnected]);
 
-      const base = bridgeUrl.trim().replace(/\/+$/, "");
-      const headers: Record<string, string> = {};
-      if (bridgeSecretInput.trim()) {
-        headers["x-api-key"] = bridgeSecretInput.trim();
-        headers.Authorization = `Bearer ${bridgeSecretInput.trim()}`;
-      }
-      const res = await fetch(
-        `${base}/api/v1/vendors/${encodeURIComponent(data.businessId)}/status?init=1`,
-        { headers }
-      );
-      if (res.status === 401) {
-        setNeedsLocalSetup(true);
-        setError("Enter your WhatsApp Bridge Key once below to unlock the QR code.");
-        return;
-      }
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const st = (await res.json()) as {
-        connected?: boolean;
-        user?: string | null;
-        qrDataUrl?: string | null;
-      };
-      setNeedsLocalSetup(false);
-      setLiveConnected(Boolean(st.connected));
-      setLiveUser(st.user ?? null);
-      setQrDataUrl(st.qrDataUrl ?? null);
-
-      if (st.connected) {
-        setNotice(
-          "Your shop WhatsApp is Connected! POS receipts & offer messages go straight from your number."
-        );
-      } else if (st.qrDataUrl) {
-        setNotice(
-          "Open WhatsApp (or WhatsApp Business) on your phone → Linked Devices → Link a Device → Scan this QR."
-        );
-      } else {
-        setNotice("Starting WhatsApp QR session... tap Generate QR Code again in 2 seconds.");
-      }
-    } catch {
-      setNeedsLocalSetup(true);
-      setError(
-        "WhatsApp Bridge is not running on this device yet. Start localloop-messaging-bridge (or connect your cloud bridge URL below) and tap Generate QR Code."
-      );
-    } finally {
-      setQrLoading(false);
-    }
-  }
-
-  async function handlePairPhoneCode() {
-    if (!data?.businessId) return;
-    setQrLoading(true);
+  async function startQrConnect() {
     setError(null);
     setNotice(null);
+    setWaitingForQr(true);
     try {
       await fetch("/api/vendor/whatsapp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "enable_qr" }),
       });
+      const res = await fetch("/api/vendor/whatsapp?qr=1", {
+        cache: "no-store",
+      });
+      const json = (await res.json()) as VendorWaState;
+      applyState(json);
 
-      if (data.openWaUrlConfigured) {
-        const res = await fetch("/api/vendor/whatsapp", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "pair", phone: vendorPhone }),
-        });
-        const json = await res.json();
-        if (!res.ok) {
-          setError(json.error ?? "Could not generate 8-digit code.");
-          return;
-        }
-        setPairingCode(json.code);
-        setNotice("Paste this 8-digit code inside WhatsApp → Linked Devices → Link with phone number instead.");
-        return;
+      if (json.config.connectionStatus === "connected") {
+        setNotice(
+          "Your shop WhatsApp is already Connected! POS receipts & offer messages send from your number automatically."
+        );
+      } else if (json.qrDataUrl) {
+        setNotice(
+          "Open WhatsApp (or WhatsApp Business) → Linked Devices → Link a Device → Scan this QR code."
+        );
+      } else if (!json.bridgeReachable) {
+        setNotice(
+          "Waiting for Central WhatsApp Bridge to come online (run localloop-messaging-bridge on your PC/Server). QR will appear here right away!"
+        );
+      } else {
+        setNotice("Generating your WhatsApp QR code... it will appear in 1-2 seconds.");
       }
+    } catch {
+      setWaitingForQr(false);
+      setError("Network error requesting QR code.");
+    }
+  }
 
-      const base = bridgeUrl.trim().replace(/\/+$/, "");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (bridgeSecretInput.trim()) {
-        headers["x-api-key"] = bridgeSecretInput.trim();
-        headers.Authorization = `Bearer ${bridgeSecretInput.trim()}`;
-      }
-      const res = await fetch(
-        `${base}/api/v1/vendors/${encodeURIComponent(data.businessId)}/pair`,
-        {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ phone: vendorPhone }),
-        }
-      );
+  async function handlePairPhoneCode() {
+    setError(null);
+    setNotice(null);
+    setWaitingForPair(true);
+    try {
+      const res = await fetch("/api/vendor/whatsapp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "pair", phone: vendorPhone }),
+      });
       const json = await res.json();
       if (!res.ok) {
-        setNeedsLocalSetup(true);
-        setError(json.error ?? "Could not generate 8-digit code (check Bridge Key).");
+        setWaitingForPair(false);
+        setError(json.error ?? "Could not generate 8-digit code.");
         return;
       }
-      setPairingCode(json.code);
-      setNotice("Paste this 8-digit code inside WhatsApp → Linked Devices → Link with phone number instead.");
+      if (json.code) {
+        setPairingCode(json.code);
+        setWaitingForPair(false);
+        setNotice(
+          "Paste this 8-digit code inside WhatsApp → Linked Devices → Link with phone number instead."
+        );
+      } else {
+        setNotice("Requesting 8-digit pairing code from Central Bridge... it will appear in 1-2 seconds.");
+      }
     } catch {
-      setNeedsLocalSetup(true);
-      setError("Could not reach WhatsApp Bridge. Check your Bridge URL & Key below.");
-    } finally {
-      setQrLoading(false);
+      setWaitingForPair(false);
+      setError("Network error requesting 8-digit pairing code.");
     }
   }
 
@@ -373,10 +253,10 @@ export function VendorWhatsAppCard() {
         return;
       }
       setCloudToken("");
-      setNotice("WhatsApp advanced preferences saved.");
+      setNotice("WhatsApp settings saved.");
       await refreshStatus();
     } catch {
-      setError("Network error saving preferences.");
+      setError("Network error saving settings.");
     } finally {
       setSaving(false);
     }
@@ -384,7 +264,6 @@ export function VendorWhatsAppCard() {
 
   const isConnected =
     liveConnected ||
-    data?.config.connectionStatus === "connected" ||
     (mode === "vendor_cloud_api" && Boolean(data?.config.hasCloudAccessToken));
 
   return (
@@ -405,7 +284,7 @@ export function VendorWhatsAppCard() {
             )}
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
-            Scan once with WhatsApp or WhatsApp Business App — POS bill receipts &amp; customer offer campaigns automatically send from your own shop number.
+            Works on mobile &amp; laptop with WhatsApp or WhatsApp Business App — POS bill receipts &amp; offer campaigns send directly from your shop number.
           </p>
         </div>
 
@@ -417,6 +296,18 @@ export function VendorWhatsAppCard() {
       </CardHeader>
 
       <CardContent className="space-y-4 text-xs">
+        {!loading && !bridgeOnline && mode !== "vendor_cloud_api" && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-amber-200">
+            <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <div>
+              <p className="font-semibold">Central WhatsApp Bridge is Offline</p>
+              <p className="mt-0.5 text-[11px] text-amber-100/85">
+                Start <code>localloop-messaging-bridge</code> on your PC/Server/Termux once — then any business owner on mobile or laptop can scan QR right here automatically.
+              </p>
+            </div>
+          </div>
+        )}
+
         {error && (
           <p className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-rose-200">
             {error}
@@ -428,17 +319,16 @@ export function VendorWhatsAppCard() {
           </p>
         )}
 
-        {/* Primary Simple 1-Click QR Experience */}
         {isConnected ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-4">
             <div className="flex items-start gap-3">
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
               <div>
                 <p className="text-sm font-bold text-emerald-200">
-                  Your Shop WhatsApp is Connected &amp; Ready!
+                  Your Shop WhatsApp is Connected &amp; Active!
                 </p>
                 <p className="mt-0.5 text-xs text-emerald-100/85">
-                  Every POS bill receipt (items, total &amp; loyalty points) and offer campaign sends directly to customers from your own WhatsApp number.
+                  Every POS bill receipt (items, total &amp; loyalty credits) and offer campaign sends directly to customers from your own WhatsApp number.
                 </p>
               </div>
             </div>
@@ -446,7 +336,7 @@ export function VendorWhatsAppCard() {
               type="button"
               size="sm"
               variant="outline"
-              disabled={qrLoading}
+              disabled={waitingForQr}
               onClick={() => void startQrConnect()}
             >
               <QrCode className="h-3.5 w-3.5" />
@@ -461,16 +351,21 @@ export function VendorWhatsAppCard() {
                   Link Your WhatsApp in 2 Easy Steps
                 </p>
                 <p className="text-[11px] text-[#cbb8e6]">
-                  1. Tap <strong>Generate QR Code</strong> &nbsp;·&nbsp; 2. Scan with <strong>WhatsApp → Linked Devices → Link a Device</strong>
+                  1. Tap <strong>Generate QR Code</strong> &nbsp;·&nbsp; 2. Scan with{" "}
+                  <strong>WhatsApp → Linked Devices → Link a Device</strong>
                 </p>
               </div>
               <Button
                 type="button"
-                disabled={qrLoading || !data}
+                disabled={waitingForQr || !data}
                 onClick={() => void startQrConnect()}
               >
                 <QrCode className="h-4 w-4" />
-                {qrLoading ? "Loading QR..." : qrDataUrl ? "Refresh QR Code" : "Generate QR Code"}
+                {waitingForQr
+                  ? "Generating QR..."
+                  : qrDataUrl
+                    ? "Refresh QR Code"
+                    : "Generate QR Code"}
               </Button>
             </div>
 
@@ -484,7 +379,7 @@ export function VendorWhatsAppCard() {
                   className="h-52 w-52 rounded-xl bg-white p-2.5 shadow-lg"
                 />
                 <p className="mt-2.5 text-xs font-medium text-pink-200">
-                  Checking for scan automatically... Keep this open for 5 seconds after scanning.
+                  Scan using WhatsApp / WhatsApp Business App. Auto-detecting connection...
                 </p>
               </div>
             )}
@@ -496,7 +391,7 @@ export function VendorWhatsAppCard() {
                 className="text-[11px] font-semibold text-pink-300 hover:underline cursor-pointer"
               >
                 {showPhonePair
-                  ? "Hide mobile number linking"
+                  ? "Hide 8-digit code linking"
                   : "Using the same phone? Link with 8-digit code instead →"}
               </button>
 
@@ -513,11 +408,11 @@ export function VendorWhatsAppCard() {
                     type="button"
                     size="sm"
                     variant="secondary"
-                    disabled={qrLoading}
+                    disabled={waitingForPair}
                     onClick={() => void handlePairPhoneCode()}
                   >
                     <KeyRound className="h-3.5 w-3.5" />
-                    Get 8-Digit Code
+                    {waitingForPair ? "Requesting..." : "Get 8-Digit Code"}
                   </Button>
                   {pairingCode && (
                     <span className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-base font-bold tracking-widest text-emerald-300">
@@ -530,9 +425,8 @@ export function VendorWhatsAppCard() {
           </div>
         )}
 
-        {/* Only expanded when local bridge URL/key is needed or owner opens Advanced Options */}
         <ExpandingCard
-          title="Advanced Options, Delivery Logs & Meta Cloud API"
+          title="Delivery Logs & Advanced Options (Cloud API / Consent)"
           subtitle={`${data?.logs.length ?? 0} recent receipt dispatch log(s)`}
           badge={
             <Badge variant="info">
@@ -540,36 +434,10 @@ export function VendorWhatsAppCard() {
               {mode === "vendor_cloud_api" ? "Cloud API" : "Isolated Shop Session"}
             </Badge>
           }
-          defaultOpen={needsLocalSetup}
+          defaultOpen={false}
         >
           <div className="space-y-4">
             <form onSubmit={handleSaveAdvanced} className="space-y-3">
-              {!data?.openWaUrlConfigured && (
-                <div className="grid gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block font-medium text-amber-200">
-                      Local / Custom Bridge URL
-                    </label>
-                    <Input
-                      placeholder="http://localhost:4040"
-                      value={bridgeUrl}
-                      onChange={(e) => setBridgeUrl(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block font-medium text-amber-200">
-                      Bridge Secret Key
-                    </label>
-                    <Input
-                      type="password"
-                      placeholder="WHATSAPP_BRIDGE_SECRET"
-                      value={bridgeSecretInput}
-                      onChange={(e) => setBridgeSecretInput(e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
-
               <AnimatedTabBar
                 activeTab={mode}
                 onChange={(next, dir) => {
@@ -612,7 +480,7 @@ export function VendorWhatsAppCard() {
                   <div className="rounded-xl border border-white/10 bg-[#120420] p-3 text-[#cbb8e6]">
                     <Smartphone className="mr-1.5 inline h-3.5 w-3.5 text-pink-400" />
                     {mode === "vendor_linked"
-                      ? `Isolated Vendor Session (${data?.businessId ?? "..."}): customers receive receipts & offers from your own WhatsApp number.`
+                      ? `Isolated Shop Session (${data?.businessId ?? "..."}): customers receive receipts & offers directly from your own WhatsApp.`
                       : "Falls back to LocalLoop's shared platform gateway + SIM SMS."}
                   </div>
                 )}
