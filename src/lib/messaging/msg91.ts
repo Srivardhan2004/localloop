@@ -707,18 +707,13 @@ export async function sendTransactionalReceiptMessage(params: {
     }
   }
 
-  if (sendSms && !smsSent && getPhoneSimGatewayConfig().isConfigured) {
-    const simRes = await sendPhoneSimTextMessage({
-      phoneE164: params.phoneE164,
-      messageText: summaryText,
-    });
-    if (simRes.ok) {
-      smsSent = true;
-      notes.push(simRes.note);
-    }
-  }
-
-  if (
+  const [simRes, waRes] = await Promise.all([
+    sendSms && !smsSent && getPhoneSimGatewayConfig().isConfigured
+      ? sendPhoneSimTextMessage({
+          phoneE164: params.phoneE164,
+          messageText: summaryText,
+        })
+      : Promise.resolve({ ok: false, note: "" }),
     sendWhatsapp &&
     !whatsappSent &&
     ((process.env.OPENWA_API_URL?.trim() &&
@@ -727,15 +722,25 @@ export async function sendTransactionalReceiptMessage(params: {
       process.env.WHATSAPP_BRIDGE_SECRET?.trim() ||
       (process.env.WHATSAPP_CLOUD_ACCESS_TOKEN?.trim() &&
         process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim()))
-  ) {
-    const waRes = await sendWhatsAppGatewayTextMessage({
-      phoneE164: params.phoneE164,
-      messageText: summaryText,
-    });
-    if (waRes.ok) {
-      whatsappSent = true;
-      notes.push(waRes.note);
-    }
+      ? sendWhatsAppGatewayTextMessage({
+          phoneE164: params.phoneE164,
+          messageText: summaryText,
+        })
+      : Promise.resolve({ ok: false, note: "" }),
+  ]);
+
+  if (simRes.ok) {
+    smsSent = true;
+    notes.push(simRes.note);
+  } else if (sendSms && !smsSent && simRes.note) {
+    notes.push(`SMS: ${simRes.note}`);
+  }
+
+  if (waRes.ok) {
+    whatsappSent = true;
+    notes.push(waRes.note);
+  } else if (sendWhatsapp && !whatsappSent && waRes.note) {
+    notes.push(`WhatsApp: ${waRes.note}`);
   }
 
   const channel: TransactionalReceiptResult["channel"] =

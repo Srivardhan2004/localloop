@@ -25,15 +25,27 @@ export interface SupervisorTelemetryInput {
   whatsappConfigured: boolean;
   whatsappProvider: string;
   queuedWhatsAppCount: number;
+  whatsappBridgeOnline?: boolean;
+  whatsappBridgeLastSeenAt?: string | null;
   pendingBusinessCount: number;
   pendingSubscriptionCount: number;
   openTicketCount: number;
   openCustomRequestCount: number;
 }
 
+export function isWhatsAppBridgeOnline(lastSeenAt?: string | null): boolean {
+  if (!lastSeenAt) return false;
+  const ts = new Date(lastSeenAt).getTime();
+  return Number.isFinite(ts) && Date.now() - ts < 90_000;
+}
+
 export function buildSupervisorReport(
   input: SupervisorTelemetryInput
 ): SupervisorReport {
+  const bridgeOnline =
+    input.whatsappBridgeOnline !== undefined
+      ? input.whatsappBridgeOnline
+      : isWhatsAppBridgeOnline(input.whatsappBridgeLastSeenAt);
   const checks: SupervisorCheckItem[] = [
     {
       id: "ai_model",
@@ -62,10 +74,16 @@ export function buildSupervisorReport(
     {
       id: "whatsapp_gateway",
       label: "WhatsApp / OpenWA-OTP Bridge",
-      status: input.whatsappConfigured ? "healthy" : "warning",
-      detail: input.whatsappConfigured
-        ? `Active (${input.whatsappProvider}) · ${input.queuedWhatsAppCount} message(s) waiting in queue`
-        : "WhatsApp bridge secret/OpenWA URL not configured",
+      status: !input.whatsappConfigured
+        ? "warning"
+        : input.whatsappProvider === "bridge_queue" && !bridgeOnline
+          ? "offline"
+          : "healthy",
+      detail: !input.whatsappConfigured
+        ? "WhatsApp bridge secret/OpenWA URL not configured"
+        : input.whatsappProvider === "bridge_queue" && !bridgeOnline
+          ? `Bridge OFFLINE (last heartbeat: ${input.whatsappBridgeLastSeenAt ? new Date(input.whatsappBridgeLastSeenAt).toLocaleString("en-IN") : "never"}) · ${input.queuedWhatsAppCount} receipt/OTP(s) waiting in queue! Start localloop-messaging-bridge or deploy OpenWA-OTP to deliver them.`
+          : `Active (${input.whatsappProvider}) · ${input.queuedWhatsAppCount} message(s) waiting in queue`,
     },
     {
       id: "queues_approvals",

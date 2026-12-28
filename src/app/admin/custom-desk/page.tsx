@@ -23,8 +23,12 @@ export default async function SuperAdminCustomDeskPage() {
   const [settingsRes, bizRes, catRes, subRes, ticketRes] = await Promise.all([
     admin
       .from("platform_settings")
-      .select("key, value")
-      .in("key", ["custom_business_requests", "whatsapp_outbound_queue"]),
+      .select("key, value, updated_at")
+      .in("key", [
+        "custom_business_requests",
+        "whatsapp_bridge_queue",
+        "whatsapp_bridge_heartbeat",
+      ]),
     admin
       .from("businesses")
       .select("id, name, slug, city, approval_status, enabled_modules")
@@ -46,14 +50,17 @@ export default async function SuperAdminCustomDeskPage() {
   ]);
 
   const settingsMap = new Map(
-    (settingsRes.data ?? []).map((s) => [s.key, s.value])
+    (settingsRes.data ?? []).map((s) => [s.key, s])
   );
   const requests = sortCustomRequestsNewestFirst(
-    parseCustomRequestsSetting(settingsMap.get("custom_business_requests"))
+    parseCustomRequestsSetting(settingsMap.get("custom_business_requests")?.value)
   );
-  const waQueueItems = (
-    settingsMap.get("whatsapp_outbound_queue") as { items?: unknown[] } | undefined
-  )?.items;
+  const waQueueRow = settingsMap.get("whatsapp_bridge_queue");
+  const waHbRow = settingsMap.get("whatsapp_bridge_heartbeat");
+  const waLastSeen =
+    (waHbRow?.value as { lastSeenAt?: string } | undefined)?.lastSeenAt ??
+    waHbRow?.updated_at ??
+    null;
 
   const aiInfo = getConfiguredAiModelInfo();
   const smsGw = getPhoneSimGatewayConfig();
@@ -67,7 +74,10 @@ export default async function SuperAdminCustomDeskPage() {
     smsConfigured: smsGw.isConfigured,
     whatsappConfigured: waGw.isConfigured,
     whatsappProvider: waGw.provider,
-    queuedWhatsAppCount: Array.isArray(waQueueItems) ? waQueueItems.length : 0,
+    queuedWhatsAppCount: Array.isArray(waQueueRow?.value)
+      ? waQueueRow.value.length
+      : 0,
+    whatsappBridgeLastSeenAt: waLastSeen,
     pendingBusinessCount: bizRows.filter((b) => b.approval_status === "pending")
       .length,
     pendingSubscriptionCount: subRes.count ?? 0,

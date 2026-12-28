@@ -616,7 +616,7 @@ export async function POST(request: Request) {
       admin
         .from("platform_settings")
         .select("key, value")
-        .in("key", ["whatsapp_outbound_queue", "custom_business_requests"]),
+        .in("key", ["whatsapp_bridge_queue", "custom_business_requests"]),
     ]);
 
   const bizRows = bizRes.data ?? [];
@@ -718,9 +718,7 @@ export async function POST(request: Request) {
   const settingsMap = new Map(
     (settingsRes.data ?? []).map((s) => [s.key, s.value])
   );
-  const waQueueItems = (
-    settingsMap.get("whatsapp_outbound_queue") as { items?: unknown[] } | undefined
-  )?.items;
+  const waQueueVal = settingsMap.get("whatsapp_bridge_queue");
   const customReqs = parseCustomRequestsSetting(
     settingsMap.get("custom_business_requests")
   );
@@ -743,7 +741,7 @@ export async function POST(request: Request) {
     pendingSubscriptionsCount: pendingSubs.length,
     smsGatewayActive: getPhoneSimGatewayConfig().isConfigured,
     whatsappGatewayActive: getWhatsAppOtpGatewayConfig().isConfigured,
-    queuedWhatsAppCount: Array.isArray(waQueueItems) ? waQueueItems.length : 0,
+    queuedWhatsAppCount: Array.isArray(waQueueVal) ? waQueueVal.length : 0,
     openCustomRequestsCount,
     topBusinesses: topBusinesses.slice(0, 6),
     recentCustomers: recentCustomers.slice(0, 6),

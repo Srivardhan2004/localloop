@@ -34,8 +34,12 @@ export default async function SuperAdminAssistantPage() {
         .in("status", ["open", "in_review"]),
       admin
         .from("platform_settings")
-        .select("key, value")
-        .in("key", ["whatsapp_outbound_queue", "custom_business_requests"]),
+        .select("key, value, updated_at")
+        .in("key", [
+          "whatsapp_bridge_queue",
+          "whatsapp_bridge_heartbeat",
+          "custom_business_requests",
+        ]),
     ]);
 
   const bizRows = bizRes.data ?? [];
@@ -60,13 +64,16 @@ export default async function SuperAdminAssistantPage() {
   );
 
   const settingsMap = new Map(
-    (settingsRes.data ?? []).map((s) => [s.key, s.value])
+    (settingsRes.data ?? []).map((s) => [s.key, s])
   );
-  const waQueueItems = (
-    settingsMap.get("whatsapp_outbound_queue") as { items?: unknown[] } | undefined
-  )?.items;
+  const waQueueRow = settingsMap.get("whatsapp_bridge_queue");
+  const waHbRow = settingsMap.get("whatsapp_bridge_heartbeat");
+  const waLastSeen =
+    (waHbRow?.value as { lastSeenAt?: string } | undefined)?.lastSeenAt ??
+    waHbRow?.updated_at ??
+    null;
   const customReqs = parseCustomRequestsSetting(
-    settingsMap.get("custom_business_requests")
+    settingsMap.get("custom_business_requests")?.value
   );
   const openCustomCount = customReqs.filter(
     (r) => r.status === "new" || r.status === "in_review" || r.status === "implementing"
@@ -84,7 +91,10 @@ export default async function SuperAdminAssistantPage() {
     smsConfigured: smsGw.isConfigured,
     whatsappConfigured: waGw.isConfigured,
     whatsappProvider: waGw.provider,
-    queuedWhatsAppCount: Array.isArray(waQueueItems) ? waQueueItems.length : 0,
+    queuedWhatsAppCount: Array.isArray(waQueueRow?.value)
+      ? waQueueRow.value.length
+      : 0,
+    whatsappBridgeLastSeenAt: waLastSeen,
     pendingBusinessCount: pendingBusinesses.length,
     pendingSubscriptionCount: pendingSubs.length,
     openTicketCount: tickets.length,

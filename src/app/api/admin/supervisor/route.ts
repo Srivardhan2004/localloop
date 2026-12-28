@@ -29,6 +29,8 @@ export async function GET() {
   let pendingSubscriptionCount = 0;
   let openTicketCount = 0;
   let queuedWhatsAppCount = 0;
+  let whatsappBridgeOnline = false;
+  let whatsappBridgeLastSeenAt: string | null = null;
   let openCustomRequestCount = 0;
 
   try {
@@ -47,8 +49,12 @@ export async function GET() {
         .in("status", ["open", "in_review"]),
       admin
         .from("platform_settings")
-        .select("key, value")
-        .in("key", ["whatsapp_outbound_queue", "custom_business_requests"]),
+        .select("key, value, updated_at")
+        .in("key", [
+          "whatsapp_bridge_queue",
+          "whatsapp_bridge_heartbeat",
+          "custom_business_requests",
+        ]),
     ]);
 
     if (bizRes.error) dbReachable = false;
@@ -57,9 +63,16 @@ export async function GET() {
     openTicketCount = ticketRes.count ?? 0;
 
     for (const row of settingsRes.data ?? []) {
-      if (row.key === "whatsapp_outbound_queue") {
-        const items = (row.value as { items?: unknown[] } | null)?.items;
-        queuedWhatsAppCount = Array.isArray(items) ? items.length : 0;
+      if (row.key === "whatsapp_bridge_queue") {
+        queuedWhatsAppCount = Array.isArray(row.value) ? row.value.length : 0;
+      }
+      if (row.key === "whatsapp_bridge_heartbeat") {
+        const val = row.value as { lastSeenAt?: string } | null;
+        whatsappBridgeLastSeenAt = val?.lastSeenAt ?? row.updated_at ?? null;
+        if (whatsappBridgeLastSeenAt) {
+          whatsappBridgeOnline =
+            Date.now() - new Date(whatsappBridgeLastSeenAt).getTime() < 90_000;
+        }
       }
       if (row.key === "custom_business_requests") {
         const reqs = parseCustomRequestsSetting(row.value);
@@ -80,6 +93,8 @@ export async function GET() {
     whatsappConfigured: waGw.isConfigured,
     whatsappProvider: waGw.provider,
     queuedWhatsAppCount,
+    whatsappBridgeOnline,
+    whatsappBridgeLastSeenAt,
     pendingBusinessCount,
     pendingSubscriptionCount,
     openTicketCount,
