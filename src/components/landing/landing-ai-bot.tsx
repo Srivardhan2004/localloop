@@ -122,15 +122,15 @@ export function LandingAiBot() {
   return (
     <div className="fixed right-5 bottom-5 z-50">
       {open && (
-        <div className="mb-3 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-pink-500/35 bg-[#160629] shadow-2xl shadow-pink-950/50">
-          <div className="flex items-center justify-between bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447] px-4 py-3 text-white">
+        <div className="mb-3 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-2xl shadow-slate-900/15 dark:border-purple-500/40 dark:bg-[#100b1a] dark:shadow-black/70">
+          <div className="ll-cta-primary flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2">
               <Bot className="h-5 w-5" />
               <div>
                 <p className="text-sm font-bold leading-tight">
                   LocalLoop Help AI
                 </p>
-                <p className="text-[11px] text-pink-100">
+                <p className="text-[11px] opacity-85">
                   Sign in · Sign up · Vendor guide
                 </p>
               </div>
@@ -138,7 +138,7 @@ export function LandingAiBot() {
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="rounded-lg p-1 hover:bg-white/20 cursor-pointer"
+              className="rounded-lg p-1 hover:bg-black/15 cursor-pointer"
               aria-label="Close AI Help Assistant"
             >
               <X className="h-4 w-4" />
@@ -151,8 +151,8 @@ export function LandingAiBot() {
                 key={m.id}
                 className={`rounded-xl p-2.5 leading-relaxed ${
                   m.sender === "user"
-                    ? "ml-8 bg-gradient-to-r from-[#8e11ba] to-[#e11d74] text-white"
-                    : "mr-4 border border-pink-500/20 bg-[#1f0a38] text-[#ede4fa]"
+                    ? "ml-8 bg-blue-600 text-white dark:bg-purple-600 dark:text-white"
+                    : "mr-4 border border-slate-200 bg-slate-50 text-slate-800 dark:border-purple-500/25 dark:bg-[#161026] dark:text-[#ece3fa]"
                 }`}
               >
                 <p>{m.text}</p>
@@ -161,7 +161,7 @@ export function LandingAiBot() {
                     {m.actionHref.startsWith("mailto:") ? (
                       <a
                         href={m.actionHref}
-                        className="inline-flex items-center gap-1 rounded-md bg-gradient-to-r from-[#e11d74] to-[#ff5447] px-2.5 py-1 text-[11px] font-semibold text-white hover:brightness-110"
+                        className="ll-cta-accent inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold"
                       >
                         <Mail className="h-3 w-3" />
                         {m.actionLabel}
@@ -169,7 +169,7 @@ export function LandingAiBot() {
                     ) : (
                       <Link
                         href={m.actionHref}
-                        className="inline-flex items-center gap-1 rounded-md bg-gradient-to-r from-[#8e11ba] to-[#e11d74] px-2.5 py-1 text-[11px] font-semibold text-white hover:brightness-110"
+                        className="ll-cta-primary inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold"
                       >
                         {m.actionLabel}
                       </Link>
@@ -180,13 +180,13 @@ export function LandingAiBot() {
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-1.5 border-t border-pink-500/20 bg-[#120420] px-3 py-2">
+          <div className="flex flex-wrap gap-1.5 border-t border-slate-200 bg-slate-50 px-3 py-2 dark:border-purple-500/25 dark:bg-[#090611]">
             {QUICK_TOPICS.map((topic) => (
               <button
                 key={topic}
                 type="button"
                 onClick={() => askQuestion(topic)}
-                className="rounded-full border border-pink-500/35 bg-[#200a38] px-2 py-0.5 text-[11px] font-medium text-pink-200 hover:bg-pink-500/20 cursor-pointer"
+                className="rounded-full border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:border-orange-400 hover:bg-orange-50 hover:text-orange-700 dark:border-purple-500/40 dark:bg-[#161026] dark:text-yellow-300 dark:hover:bg-purple-500/25 cursor-pointer"
               >
                 {topic}
               </button>
@@ -198,7 +198,7 @@ export function LandingAiBot() {
               e.preventDefault();
               askQuestion(input);
             }}
-            className="flex items-center gap-1.5 border-t border-slate-200 p-2.5 dark:border-slate-800"
+            className="flex items-center gap-1.5 border-t border-slate-200 p-2.5 dark:border-purple-500/25"
           >
             <Input
               value={input}
@@ -216,9 +216,9 @@ export function LandingAiBot() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-full bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447] px-4 py-3 text-sm font-semibold text-white shadow-xl shadow-pink-600/35 transition-transform hover:scale-105 cursor-pointer"
+        className="ll-cta-primary flex items-center gap-2 rounded-full px-4 py-3 text-sm font-semibold transition-transform hover:scale-105 cursor-pointer"
       >
-        <Sparkles className="h-4 w-4" />
+        <Sparkles className="h-4 w-4 text-orange-300 dark:text-black" />
         <span>{open ? "Hide Help AI" : "AI Sign-In & Setup Help"}</span>
         <MessageSquareText className="h-4 w-4" />
       </button>

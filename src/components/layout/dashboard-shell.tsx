@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { OnlineStatusBar } from "@/components/pwa/online-status-bar";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { SignOutButton } from "@/components/layout/sign-out-button";
+import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { type AppRole, ROLE_LABELS } from "@/lib/auth/roles";
 
 export interface NavItem {
@@ -37,17 +38,22 @@ export function DashboardShell({
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       {/* Sidebar */}
-      <aside className="flex w-full flex-col justify-between border-b border-pink-500/20 bg-[#140526]/95 p-5 backdrop-blur-md md:w-64 md:shrink-0 md:border-r md:border-b-0">
+      <aside className="flex w-full flex-col justify-between border-b border-slate-200 bg-[var(--ll-sidebar)] p-5 backdrop-blur-md transition-colors duration-200 dark:border-purple-500/25 md:w-64 md:shrink-0 md:border-r md:border-b-0">
         <div className="space-y-6">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#8e11ba] via-[#e11d74] to-[#ff5447] text-white shadow-md shadow-pink-600/30">
+            <div className="ll-logo-badge flex h-9 w-9 items-center justify-center rounded-xl">
               <Store className="h-5 w-5" />
             </div>
             <div>
-              <Link href="/" className="font-bold tracking-tight text-white">
+              <Link
+                href="/"
+                className="font-bold tracking-tight text-slate-900 dark:text-white"
+              >
                 LocalLoop
               </Link>
-              <p className="text-[11px] text-[#b198d4]">{portalLabel}</p>
+              <p className="text-[11px] text-slate-500 dark:text-[#9e8ec2]">
+                {portalLabel}
+              </p>
             </div>
           </div>
 
@@ -56,7 +62,7 @@ export function DashboardShell({
             <div>
               <Link
                 href="/portal"
-                className="inline-block text-xs font-medium text-[#ff5ca8] hover:text-[#ff85bf] hover:underline"
+                className="inline-block text-xs font-medium text-blue-600 hover:text-orange-600 hover:underline dark:text-yellow-300 dark:hover:text-yellow-200"
               >
                 Switch Portal / Role
               </Link>
@@ -66,11 +72,15 @@ export function DashboardShell({
           <SidebarNav items={navItems} />
         </div>
 
-        <div className="mt-6 space-y-3 border-t border-pink-500/20 pt-4">
+        <div className="mt-6 space-y-3 border-t border-slate-200 pt-4 dark:border-purple-500/25">
           <div className="text-xs">
-            <p className="truncate font-semibold text-white">{userName}</p>
+            <p className="truncate font-semibold text-slate-900 dark:text-white">
+              {userName}
+            </p>
             {userEmail && (
-              <p className="truncate text-[#b198d4]">{userEmail}</p>
+              <p className="truncate text-slate-500 dark:text-[#9e8ec2]">
+                {userEmail}
+              </p>
             )}
           </div>
           <SignOutButton />
@@ -79,14 +89,19 @@ export function DashboardShell({
 
       {/* Main Content */}
       <div className="flex-1">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-pink-500/20 bg-[#140526]/80 px-6 py-4 backdrop-blur-md">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[var(--ll-header)] px-6 py-4 backdrop-blur-md transition-colors duration-200 dark:border-purple-500/25">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-white">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
               {title}
             </h1>
-            <p className="text-sm text-[#c9b8df]">{subtitle}</p>
+            <p className="text-sm text-slate-500 dark:text-[#c7b8e8]">
+              {subtitle}
+            </p>
           </div>
-          <OnlineStatusBar />
+          <div className="flex flex-wrap items-center gap-3">
+            <ThemeSwitcher compact />
+            <OnlineStatusBar />
+          </div>
         </header>
         <main className="p-6">{children}</main>
       </div>

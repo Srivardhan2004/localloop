@@ -44,7 +44,7 @@ export function SidebarNav({ items }: { items: NavItem[] }) {
       <span
         ref={pillRef}
         aria-hidden="true"
-        className="pointer-events-none absolute right-0 left-0 rounded-lg border border-pink-500/40 bg-gradient-to-r from-[#8e11ba]/40 to-[#e11d74]/30 opacity-0 shadow-sm transition-all duration-300"
+        className="pointer-events-none absolute right-0 left-0 rounded-lg border border-blue-600/20 bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] opacity-0 shadow-md shadow-blue-600/20 transition-all duration-300 dark:border-yellow-400/40 dark:from-[#7c3aed] dark:to-[#9333ea] dark:shadow-purple-700/35"
         style={{
           transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
         }}
@@ -62,13 +62,19 @@ export function SidebarNav({ items }: { items: NavItem[] }) {
             prefetch={true}
             className={`relative z-10 flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${
               isActive
-                ? "text-white"
-                : "text-[#dfd2f2] hover:bg-gradient-to-r hover:from-fuchsia-600/20 hover:to-pink-600/15 hover:text-white"
+                ? "text-white dark:text-yellow-300"
+                : "text-slate-600 hover:bg-blue-50 hover:text-blue-700 dark:text-[#d8ceeb] dark:hover:bg-purple-500/15 dark:hover:text-yellow-200"
             }`}
           >
             <span>{item.label}</span>
             {item.phaseNote && (
-              <span className="text-[10px] font-normal text-[#a992ca]">
+              <span
+                className={`text-[10px] font-normal ${
+                  isActive
+                    ? "text-orange-200 dark:text-yellow-200/80"
+                    : "text-slate-400 dark:text-[#9e8ec2]"
+                }`}
+              >
                 {item.phaseNote}
               </span>
             )}

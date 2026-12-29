@@ -243,14 +243,14 @@ export function CampaignsPanel() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pink-500/30 bg-[#19082d]/80 px-4 py-2.5 text-xs">
-        <span className="text-[#dfd2f2]">
-          <strong className="text-white">Send offers from your own WhatsApp number:</strong>{" "}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs dark:border-purple-500/35 dark:bg-[#100b1a]">
+        <span className="text-slate-600 dark:text-[#d8ceeb]">
+          <strong className="text-slate-900 dark:text-white">Send offers from your own WhatsApp number:</strong>{" "}
           Scan QR once to connect your WhatsApp or WhatsApp Business App.
         </span>
         <Link
           href="/vendor/settings"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#8e11ba] to-[#e11d74] px-3 py-1.5 font-semibold text-white hover:brightness-110"
+          className="ll-cta-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold"
         >
           <QrCode className="h-3.5 w-3.5" />
           Connect Shop WhatsApp QR

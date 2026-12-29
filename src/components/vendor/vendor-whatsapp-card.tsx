@@ -278,7 +278,7 @@ export function VendorWhatsAppCard() {
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-pink-400" />
+            <MessageSquare className="h-5 w-5 text-blue-600 dark:text-yellow-400" />
             <h2 className="text-base font-bold">
               Connect Shop WhatsApp (Scan QR)
             </h2>
@@ -354,10 +354,10 @@ export function VendorWhatsAppCard() {
           <div className="rounded-2xl border border-pink-500/25 bg-[#120420] p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-white">
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">
                   Link Your WhatsApp in 2 Easy Steps
                 </p>
-                <p className="text-[11px] text-[#cbb8e6]">
+                <p className="text-[11px] text-slate-600 dark:text-[#d8ceeb]">
                   1. Tap <strong>Generate QR Code</strong> &nbsp;·&nbsp; 2. Scan with{" "}
                   <strong>WhatsApp → Linked Devices → Link a Device</strong>
                 </p>
@@ -395,7 +395,7 @@ export function VendorWhatsAppCard() {
               <button
                 type="button"
                 onClick={() => setShowPhonePair((v) => !v)}
-                className="text-[11px] font-semibold text-pink-300 hover:underline cursor-pointer"
+                className="text-[11px] font-semibold text-blue-600 hover:underline dark:text-yellow-300 cursor-pointer"
               >
                 {showPhonePair
                   ? "Hide 8-digit code linking"

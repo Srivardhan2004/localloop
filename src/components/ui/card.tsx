@@ -25,7 +25,7 @@ export function Card({
     <div
       onMouseMove={handleMouseMove}
       className={cn(
-        "ll-spotlight-card rounded-2xl border border-pink-500/20 bg-[#19082d]/90 shadow-lg shadow-black/40 backdrop-blur-sm",
+        "ll-spotlight-card ll-card-surface rounded-2xl border backdrop-blur-sm",
         className
       )}
       {...props}

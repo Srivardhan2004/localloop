@@ -240,20 +240,20 @@ export function EmployeesPanel({
   return (
     <div className="space-y-6">
       {planQuota && (
-        <Card className="border-pink-500/30 bg-[#170629]/90">
+        <Card className="border-slate-200 bg-white dark:border-purple-500/30 dark:bg-[#100b1a]">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
             <div>
-              <p className="text-sm font-semibold text-white">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
                 {planQuota.tierLabel}
               </p>
-              <p className="text-[#c9b8df]">
+              <p className="text-slate-600 dark:text-[#c7b8e8]">
                 Using{" "}
-                <strong className="text-white">
+                <strong className="text-slate-900 dark:text-yellow-300">
                   {planQuota.totalStaffCount} /{" "}
                   {isSuperAdmin ? "∞" : planQuota.maxStaff}
                 </strong>{" "}
                 active staff across{" "}
-                <strong className="text-white">
+                <strong className="text-slate-900 dark:text-white">
                   {planQuota.businessCount} /{" "}
                   {isSuperAdmin ? "∞" : planQuota.maxBusinesses}
                 </strong>{" "}

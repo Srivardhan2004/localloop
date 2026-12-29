@@ -8,6 +8,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { SignOutButton } from "@/components/layout/sign-out-button";
+import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -26,26 +27,29 @@ export default async function PortalHubPage() {
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col justify-center px-4 py-12">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6 dark:border-slate-800">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6 dark:border-purple-500/25">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#8e11ba] via-[#e11d74] to-[#ff5447] text-white shadow-md shadow-pink-600/30">
+          <div className="ll-logo-badge flex h-11 w-11 items-center justify-center rounded-xl">
             <Store className="h-6 w-6" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight">LocalLoop</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">LocalLoop</h1>
               <Badge variant={isSuperAdmin ? "success" : "info"}>
                 {isSuperAdmin ? "Super Admin Account" : "User Account"}
               </Badge>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-[#9e8ec2]">
               Signed in as <strong>{user.fullName}</strong> (
               {user.phoneE164 ?? user.email})
             </p>
           </div>
         </div>
 
-        <SignOutButton />
+        <div className="flex flex-wrap items-center gap-3">
+          <ThemeSwitcher />
+          <SignOutButton />
+        </div>
       </div>
 
       <div className="mb-6">
@@ -65,13 +69,15 @@ export default async function PortalHubPage() {
         }`}
       >
         {isSuperAdmin && (
-          <Card className="border-pink-500/50 bg-gradient-to-b from-[#2b0c46] to-[#19082d] shadow-xl shadow-pink-950/40">
+          <Card className="border-orange-300 bg-gradient-to-b from-orange-50/70 to-white shadow-xl dark:border-yellow-400/50 dark:from-[#1d1233] dark:to-[#100b1a]">
             <CardHeader>
               <div className="flex items-center justify-between">
-                <ShieldCheck className="h-7 w-7 text-[#ff5ca8]" />
-                <Badge variant="success">Super Admin Only</Badge>
+                <ShieldCheck className="h-7 w-7 text-orange-600 dark:text-yellow-400" />
+                <Badge variant="warning">Super Admin Only</Badge>
               </div>
-              <h3 className="mt-2 text-lg font-bold text-white">Super Admin Portal</h3>
+              <h3 className="mt-2 text-lg font-bold text-slate-900 dark:text-white">
+                Super Admin Portal
+              </h3>
             </CardHeader>
             <CardContent className="space-y-4 text-sm">
               <p className="text-slate-600 dark:text-slate-300">

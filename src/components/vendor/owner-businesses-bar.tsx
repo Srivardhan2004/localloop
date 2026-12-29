@@ -115,25 +115,25 @@ export function OwnerBusinessesBar({
   }
 
   return (
-    <Card className="border-pink-500/30 bg-[#170629]/95">
+    <Card className="border-slate-200 bg-white dark:border-purple-500/30 dark:bg-[#100b1a]">
       <CardContent className="space-y-4 p-4 sm:p-5">
         {/* Top Row: Owner -> Businesses Hierarchy & Plan Limits */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Badge variant="info">Business Owner</Badge>
-            <span className="text-[#b198d4]">→</span>
-            <span className="font-semibold text-white">
+            <span className="text-slate-400 dark:text-[#9e8ec2]">→</span>
+            <span className="font-semibold text-slate-900 dark:text-white">
               {quota.tierLabel}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-pink-500/30 bg-[#120420] px-3 py-1 font-semibold text-pink-200">
-              <Store className="h-3.5 w-3.5 text-[#ff4da6]" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 font-semibold text-blue-700 dark:border-purple-500/35 dark:bg-[#090611] dark:text-yellow-300">
+              <Store className="h-3.5 w-3.5 text-orange-500 dark:text-yellow-400" />
               Businesses: {quota.businessCount} /{" "}
               {isSuperAdmin ? "∞" : quota.maxBusinesses}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-[#120420] px-3 py-1 font-semibold text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-semibold text-emerald-700 dark:border-emerald-400/30 dark:bg-[#090611] dark:text-emerald-300">
               <Users className="h-3.5 w-3.5" />
               Staff: {quota.totalStaffCount} /{" "}
               {isSuperAdmin ? "∞" : quota.maxStaff}
@@ -176,24 +176,18 @@ export function OwnerBusinessesBar({
                 onClick={() => void handleSelectBusiness(biz.id)}
                 className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-left text-xs transition cursor-pointer ${
                   isActive
-                    ? "border-pink-400 bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447] text-white shadow-md shadow-pink-600/30"
-                    : "border-pink-500/25 bg-[#120420] text-[#dfd2f2] hover:border-pink-400/50 hover:bg-pink-500/10 hover:text-white"
+                    ? "ll-cta-primary border-transparent"
+                    : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-400 hover:bg-blue-50/70 hover:text-blue-700 dark:border-purple-500/30 dark:bg-[#090611] dark:text-[#d8ceeb] dark:hover:border-yellow-400/60 dark:hover:bg-purple-500/15 dark:hover:text-yellow-300"
                 }`}
               >
                 <Building2 className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   <strong className="font-bold">Business {slotNum}:</strong>{" "}
                   {biz.name}{" "}
-                  <span
-                    className={
-                      isActive ? "text-pink-100" : "text-[#b198d4]"
-                    }
-                  >
-                    ({catLabel})
-                  </span>
+                  <span className="opacity-75">({catLabel})</span>
                 </span>
                 {isActive && (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-white" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                 )}
               </button>
             );
@@ -203,7 +197,7 @@ export function OwnerBusinessesBar({
             <button
               type="button"
               onClick={() => setShowAddForm(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-pink-500/40 bg-[#120420]/70 px-3.5 py-2 text-xs font-medium text-[#ff5ca8] hover:bg-pink-500/10 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-orange-300 bg-orange-50/60 px-3.5 py-2 text-xs font-medium text-orange-700 hover:bg-orange-100/70 dark:border-yellow-400/45 dark:bg-[#090611] dark:text-yellow-300 dark:hover:bg-purple-500/15 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               Business {quota.businessCount + 1} ({quota.remainingBusinesses} slot
@@ -213,7 +207,7 @@ export function OwnerBusinessesBar({
         </div>
 
         {error && (
-          <div className="rounded-lg border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+          <div className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-400/40 dark:bg-rose-500/15 dark:text-rose-200">
             {error}
           </div>
         )}
@@ -222,14 +216,14 @@ export function OwnerBusinessesBar({
         {showAddForm && categories.length > 0 && (
           <form
             onSubmit={handleCreateBusiness}
-            className="grid gap-3 rounded-2xl border border-pink-500/30 bg-[#120420] p-4 sm:grid-cols-4"
+            className="grid gap-3 rounded-2xl border border-blue-200 bg-slate-50 p-4 dark:border-purple-500/35 dark:bg-[#090611] sm:grid-cols-4"
           >
             <div className="sm:col-span-4">
-              <p className="text-xs font-bold text-white">
+              <p className="text-xs font-bold text-slate-900 dark:text-white">
                 Add Business {quota.businessCount + 1} under your{" "}
                 {quota.displayName} Membership
               </p>
-              <p className="text-[11px] text-[#b198d4]">
+              <p className="text-[11px] text-slate-500 dark:text-[#9e8ec2]">
                 Basic supports 1 business (3 staff), Medium supports 3
                 businesses (10 staff), and Premium supports 5–10 businesses
                 (20–30 staff).

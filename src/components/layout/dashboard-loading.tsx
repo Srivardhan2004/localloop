@@ -1,13 +1,13 @@
 export function DashboardLoadingSkeleton({ label }: { label: string }) {
   return (
-    <div className="min-h-screen bg-[#0d0318] p-6 text-white">
+    <div className="min-h-screen bg-[var(--ll-bg)] p-6 text-[var(--ll-text)]">
       <div className="mx-auto max-w-6xl space-y-6 animate-pulse">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pink-500/20 bg-[#140526]/80 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-purple-500/25 dark:bg-[#100b1a]">
           <div className="space-y-2">
-            <div className="h-5 w-48 rounded bg-pink-500/25" />
-            <div className="h-3.5 w-72 rounded bg-purple-400/20" />
+            <div className="h-5 w-48 rounded bg-blue-200/70 dark:bg-purple-500/25" />
+            <div className="h-3.5 w-72 rounded bg-slate-200 dark:bg-purple-400/20" />
           </div>
-          <span className="rounded-full border border-pink-500/30 bg-pink-500/15 px-3 py-1 text-xs text-pink-200">
+          <span className="rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-medium text-orange-700 dark:border-yellow-400/35 dark:bg-yellow-500/15 dark:text-yellow-300">
             Loading {label}...
           </span>
         </div>
@@ -16,19 +16,19 @@ export function DashboardLoadingSkeleton({ label }: { label: string }) {
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-24 rounded-2xl border border-pink-500/20 bg-[#140526]/70 p-4"
+              className="h-24 rounded-2xl border border-slate-200 bg-white p-4 dark:border-purple-500/25 dark:bg-[#100b1a]"
             >
-              <div className="h-3 w-24 rounded bg-purple-400/20" />
-              <div className="mt-4 h-7 w-20 rounded bg-pink-500/25" />
+              <div className="h-3 w-24 rounded bg-slate-200 dark:bg-purple-400/20" />
+              <div className="mt-4 h-7 w-20 rounded bg-blue-200/70 dark:bg-yellow-400/25" />
             </div>
           ))}
         </div>
 
-        <div className="h-64 rounded-2xl border border-pink-500/20 bg-[#140526]/70 p-5 space-y-3">
-          <div className="h-4 w-56 rounded bg-pink-500/25" />
-          <div className="h-12 w-full rounded-xl bg-purple-400/10" />
-          <div className="h-12 w-full rounded-xl bg-purple-400/10" />
-          <div className="h-12 w-full rounded-xl bg-purple-400/10" />
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-purple-500/25 dark:bg-[#100b1a]">
+          <div className="h-4 w-56 rounded bg-blue-200/70 dark:bg-purple-500/25" />
+          <div className="h-12 w-full rounded-xl bg-slate-100 dark:bg-purple-400/10" />
+          <div className="h-12 w-full rounded-xl bg-slate-100 dark:bg-purple-400/10" />
+          <div className="h-12 w-full rounded-xl bg-slate-100 dark:bg-purple-400/10" />
         </div>
       </div>
     </div>

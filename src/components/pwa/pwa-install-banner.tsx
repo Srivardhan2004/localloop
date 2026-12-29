@@ -120,13 +120,13 @@ export function PwaInstallBanner() {
 
   if (updateReady) {
     return (
-      <div className="fixed bottom-5 left-5 z-40 flex items-center gap-2.5 rounded-2xl border border-pink-400/50 bg-[#19082d]/95 px-4 py-2.5 text-xs text-white shadow-2xl backdrop-blur-md">
-        <RefreshCw className="h-4 w-4 text-[#ff4da6]" />
+      <div className="fixed bottom-5 left-5 z-40 flex items-center gap-2.5 rounded-2xl border border-blue-200 bg-white/95 px-4 py-2.5 text-xs text-slate-900 shadow-2xl backdrop-blur-md dark:border-purple-500/45 dark:bg-[#100b1a]/95 dark:text-white">
+        <RefreshCw className="h-4 w-4 text-orange-500 dark:text-yellow-400" />
         <span>A newer LocalLoop version is ready.</span>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="rounded-lg bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447] px-3 py-1 font-bold text-white cursor-pointer"
+          className="ll-cta-primary rounded-lg px-3 py-1 font-bold cursor-pointer"
         >
           Update Now
         </button>
@@ -139,25 +139,25 @@ export function PwaInstallBanner() {
   }
 
   return (
-    <div className="fixed bottom-5 left-5 z-40 max-w-xs rounded-2xl border border-pink-500/40 bg-[#19082d]/95 p-3.5 text-xs text-white shadow-2xl shadow-pink-950/50 backdrop-blur-md">
+    <div className="fixed bottom-5 left-5 z-40 max-w-xs rounded-2xl border border-blue-200 bg-white/95 p-3.5 text-xs text-slate-900 shadow-2xl shadow-slate-900/15 backdrop-blur-md dark:border-purple-500/45 dark:bg-[#100b1a]/95 dark:text-white dark:shadow-black/70">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8e11ba] via-[#e11d74] to-[#ff5447] text-white">
+          <div className="ll-logo-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-xl">
             <Smartphone className="h-4 w-4" />
           </div>
           <div className="space-y-1">
-            <p className="font-bold leading-tight text-white">
+            <p className="font-bold leading-tight text-slate-900 dark:text-white">
               Install LocalLoop App
             </p>
             {installPrompt ? (
-              <p className="text-[11px] leading-snug text-[#d5c5eb]">
+              <p className="text-[11px] leading-snug text-slate-600 dark:text-[#d8ceeb]">
                 Add to your phone home screen as a real app — auto-updates
                 whenever we deploy!
               </p>
             ) : (
-              <p className="text-[11px] leading-snug text-[#d5c5eb]">
+              <p className="text-[11px] leading-snug text-slate-600 dark:text-[#d8ceeb]">
                 Tap{" "}
-                <Share className="inline h-3 w-3 text-[#ff5ca8]" />{" "}
+                <Share className="inline h-3 w-3 text-blue-600 dark:text-yellow-400" />{" "}
                 <strong>Share</strong> → <strong>Add to Home Screen</strong>{" "}
                 on iPhone to install.
               </p>
@@ -168,7 +168,7 @@ export function PwaInstallBanner() {
           type="button"
           onClick={handleDismiss}
           aria-label="Dismiss install banner"
-          className="rounded p-1 text-[#b198d4] hover:bg-white/10 hover:text-white cursor-pointer"
+          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:text-[#9e8ec2] dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -179,7 +179,7 @@ export function PwaInstallBanner() {
           <button
             type="button"
             onClick={() => void handleInstall()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447] px-3 py-1.5 text-[11px] font-bold text-white shadow-md hover:brightness-110 cursor-pointer"
+            className="ll-cta-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-bold cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             Install Physical App

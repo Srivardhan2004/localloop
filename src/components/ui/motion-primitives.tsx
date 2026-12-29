@@ -120,14 +120,14 @@ export function AnimatedTabBar<T extends string>({
     <div
       ref={containerRef}
       className={cn(
-        "relative inline-flex flex-wrap items-center gap-1 rounded-xl border border-pink-500/25 bg-[#120420] p-1",
+        "relative inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-purple-500/30 dark:bg-[#0a0712]",
         className
       )}
     >
       {indicator.ready && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 bottom-1 rounded-lg bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447] shadow-md shadow-pink-600/30 transition-all duration-300"
+          className="pointer-events-none absolute top-1 bottom-1 rounded-lg bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] shadow-md shadow-blue-600/25 transition-all duration-300 dark:from-[#7c3aed] dark:to-[#9333ea] dark:shadow-purple-700/35"
           style={{
             left: `${indicator.left}px`,
             width: `${indicator.width}px`,
@@ -151,7 +151,9 @@ export function AnimatedTabBar<T extends string>({
             }}
             className={cn(
               "relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors duration-200 cursor-pointer",
-              isActive ? "text-white" : "text-[#cbb8e6] hover:text-white"
+              isActive
+                ? "text-white dark:text-yellow-300"
+                : "text-slate-600 hover:text-blue-700 dark:text-[#cbb8e6] dark:hover:text-yellow-200"
             )}
           >
             <span>{tab.label}</span>
@@ -257,7 +259,7 @@ export function ExpandingCard({
   return (
     <div
       className={cn(
-        "ll-spotlight-card rounded-2xl border border-pink-500/20 bg-[#19082d]/90 shadow-lg shadow-black/40",
+        "ll-spotlight-card ll-card-surface rounded-2xl border",
         className
       )}
     >
@@ -267,17 +269,19 @@ export function ExpandingCard({
         className="flex w-full items-center justify-between gap-3 p-4 text-left cursor-pointer"
       >
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 font-semibold text-white">
+          <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-900 dark:text-white">
             {title}
             {badge}
           </div>
           {subtitle && (
-            <p className="mt-0.5 text-xs text-[#cbb8e6]">{subtitle}</p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-[#cbb8e6]">
+              {subtitle}
+            </p>
           )}
         </div>
         <ChevronDown
           className={cn(
-            "h-4 w-4 shrink-0 text-pink-300 transition-transform duration-300",
+            "h-4 w-4 shrink-0 text-blue-600 dark:text-yellow-300 transition-transform duration-300",
             open ? "rotate-180" : "rotate-0"
           )}
           style={{ transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)" }}
@@ -285,7 +289,9 @@ export function ExpandingCard({
       </button>
       <div className="ll-expand-grid" data-open={open}>
         <div className="ll-expand-inner">
-          <div className="border-t border-pink-500/15 p-4 pt-3">{children}</div>
+          <div className="border-t border-slate-200 p-4 pt-3 dark:border-purple-500/20">
+            {children}
+          </div>
         </div>
       </div>
     </div>
@@ -314,7 +320,7 @@ export function ExpandingActionButton({
       data-expanded={expanded ? "true" : "false"}
       onClick={onClick}
       className={cn(
-        "ll-expand-btn ll-btn-motion inline-flex h-8 items-center rounded-full border border-pink-500/40 bg-[#170629] px-2.5 text-xs font-semibold text-pink-100 hover:border-pink-400 hover:bg-pink-500/20 cursor-pointer",
+        "ll-expand-btn ll-btn-motion inline-flex h-8 items-center rounded-full border border-blue-200 bg-white px-2.5 text-xs font-semibold text-blue-700 hover:border-orange-400 hover:bg-orange-50 hover:text-orange-700 dark:border-purple-500/45 dark:bg-[#100b1a] dark:text-yellow-300 dark:hover:border-yellow-400 dark:hover:bg-purple-500/20 cursor-pointer",
         className
       )}
     >
@@ -420,13 +426,15 @@ export function DragDropSortableList<T extends DraggableItem>({
           onDragEnd={() => setDragIndex(null)}
           className={cn(
             "flex items-center gap-2 rounded-lg transition-colors",
-            dragIndex === idx ? "ring-1 ring-pink-400/70 bg-pink-500/15" : ""
+            dragIndex === idx
+              ? "ring-1 ring-blue-500 bg-blue-50 dark:ring-yellow-400/70 dark:bg-purple-500/20"
+              : ""
           )}
         >
           <span
             draggable
             onDragStart={() => setDragIndex(idx)}
-            className="cursor-grab text-[#9c84be] hover:text-pink-300 active:cursor-grabbing pl-1"
+            className="cursor-grab text-slate-400 hover:text-orange-600 dark:text-[#9c84be] dark:hover:text-yellow-300 active:cursor-grabbing pl-1"
             title="Drag to reorder"
           >
             <GripVertical className="h-3.5 w-3.5" />
@@ -470,15 +478,17 @@ export function AnimatedUndoBanner({
   return (
     <div
       key={label}
-      className="ll-undo-toast fixed bottom-5 left-1/2 z-50 w-[min(92vw,380px)] -translate-x-1/2 overflow-hidden rounded-xl border border-pink-500/40 bg-[#19082d]/95 shadow-2xl shadow-black/60 backdrop-blur-md"
+      className="ll-undo-toast fixed bottom-5 left-1/2 z-50 w-[min(92vw,380px)] -translate-x-1/2 overflow-hidden rounded-xl border border-blue-200 bg-white/95 shadow-2xl shadow-slate-900/15 backdrop-blur-md dark:border-purple-500/40 dark:bg-[#100b1a]/95 dark:shadow-black/70"
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3 text-xs">
-        <span className="font-medium text-white truncate">{label}</span>
+        <span className="truncate font-medium text-slate-900 dark:text-white">
+          {label}
+        </span>
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={onUndo}
-            className="ll-btn-motion inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-[#8e11ba] to-[#e11d74] px-2.5 py-1 font-semibold text-white cursor-pointer"
+            className="ll-cta-primary ll-btn-motion inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold cursor-pointer"
           >
             <RotateCcw className="h-3 w-3" />
             Undo
@@ -487,14 +497,14 @@ export function AnimatedUndoBanner({
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss undo"
-            className="rounded p-1 text-[#cbb8e6] hover:text-white cursor-pointer"
+            className="rounded p-1 text-slate-400 hover:text-slate-800 dark:text-[#cbb8e6] dark:hover:text-white cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
       <div
-        className="ll-undo-bar h-1 w-full bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447]"
+        className="ll-undo-bar h-1 w-full bg-gradient-to-r from-[#2563eb] to-[#f97316] dark:from-[#8b5cf6] dark:to-[#facc15]"
         style={{ "--ll-undo-ms": `${durationMs}ms` } as React.CSSProperties}
       />
     </div>

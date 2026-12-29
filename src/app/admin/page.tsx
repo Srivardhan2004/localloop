@@ -326,14 +326,14 @@ export default async function SuperAdminDashboardPage() {
         }}
       />
 
-      <Card className="mb-6 border-pink-500/35">
+      <Card className="mb-6 border-blue-200 dark:border-purple-500/35">
         <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#8e11ba] to-[#e11d74] text-white">
+            <div className="ll-logo-badge flex h-9 w-9 items-center justify-center rounded-xl">
               <Smartphone className="h-4 w-4" />
             </div>
             <div>
-              <p className="text-sm font-bold text-white">
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
                 OTP, SMS &amp; WhatsApp Messaging Console ({otpLogs.length}{" "}
                 recent)
               </p>
@@ -359,7 +359,7 @@ export default async function SuperAdminDashboardPage() {
 
           <Link
             href="/admin/otp-logs"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#8e11ba] to-[#e11d74] px-3.5 text-xs font-semibold text-white hover:brightness-110"
+            className="ll-cta-primary inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold"
           >
             Open OTP &amp; Login Logs
             <ArrowRight className="h-3.5 w-3.5" />
@@ -370,15 +370,15 @@ export default async function SuperAdminDashboardPage() {
       <div className="space-y-6">
         <BusinessApprovalsPanel initialBusinesses={businesses} />
 
-        <Card className="border-pink-500/30">
+        <Card className="border-slate-200 dark:border-purple-500/30">
           <CardHeader className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Users className="h-5 w-5 text-pink-400" />
+              <Users className="h-5 w-5 text-blue-600 dark:text-yellow-400" />
               <div>
-                <h2 className="text-base font-bold text-white">
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
                   Platform Customer Details ({customerDirectory.length} shown)
                 </h2>
-                <p className="text-xs text-[#c9b8df]">
+                <p className="text-xs text-slate-500 dark:text-[#c7b8e8]">
                   Registered customer accounts and shop walk-in CRM buyers sorted
                   by total spend.
                 </p>
@@ -386,7 +386,7 @@ export default async function SuperAdminDashboardPage() {
             </div>
             <Link
               href="/admin/customers"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-pink-500/35 bg-[#120420] px-3 text-xs font-semibold text-pink-200 hover:bg-pink-500/15"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-purple-500/35 dark:bg-[#090611] dark:text-yellow-300 dark:hover:bg-purple-500/15"
             >
               Inspect All Customer Orders &amp; Moderation
               <ArrowRight className="h-3.5 w-3.5" />
@@ -394,18 +394,18 @@ export default async function SuperAdminDashboardPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {customerDirectory.length === 0 ? (
-              <p className="text-xs text-[#b198d4]">
+              <p className="text-xs text-slate-500 dark:text-[#9e8ec2]">
                 No customers recorded yet.
               </p>
             ) : (
               customerDirectory.slice(0, 8).map((c) => (
                 <div
                   key={c.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pink-500/20 bg-[#120420] px-3.5 py-2.5 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs dark:border-purple-500/25 dark:bg-[#090611]"
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-white">{c.name}</span>
+                      <span className="font-semibold text-slate-900 dark:text-white">{c.name}</span>
                       <Badge
                         variant={
                           c.type === "Registered App" ? "success" : "info"
@@ -414,17 +414,17 @@ export default async function SuperAdminDashboardPage() {
                         {c.type}
                       </Badge>
                     </div>
-                    <p className="mt-0.5 text-[#b198d4]">
+                    <p className="mt-0.5 text-slate-500 dark:text-[#9e8ec2]">
                       {c.phone}
                       {c.email ? ` · ${c.email}` : ""} · Shops: {c.shopsCount} ·
                       Visits: {c.visits}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="font-bold text-white">
+                    <p className="font-bold text-slate-900 dark:text-yellow-300">
                       ₹{c.spent.toLocaleString("en-IN")}
                     </p>
-                    <p className="text-[11px] text-[#b198d4]">Lifetime Spend</p>
+                    <p className="text-[11px] text-slate-500 dark:text-[#9e8ec2]">Lifetime Spend</p>
                   </div>
                 </div>
               ))

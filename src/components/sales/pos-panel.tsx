@@ -824,7 +824,7 @@ export function PosPanel({
                   href={receiptSale.receipt_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-pink-500/40 bg-[#120420] px-2.5 text-xs font-semibold text-pink-200 hover:bg-pink-500/15"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-purple-500/40 dark:bg-[#090611] dark:text-yellow-300 dark:hover:bg-purple-500/15"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   Digital Receipt

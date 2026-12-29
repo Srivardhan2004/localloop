@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { PwaInstallBanner } from "@/components/pwa/pwa-install-banner";
+import { ThemeProvider } from "@/components/theme/theme-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -21,22 +22,34 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "LocalLoop",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#e11d74",
+  themeColor: "#2563eb",
   width: "device-width",
   initialScale: 1,
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('localloop_theme_v1');var theme=(t==='dark'||t==='light')?t:'light';var d=document.documentElement;d.dataset.theme=theme;d.classList.toggle('dark',theme==='dark');d.classList.toggle('light',theme==='light');d.style.colorScheme=theme;}catch(e){}})();`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="dark h-full antialiased">
-      <body className="min-h-full flex flex-col bg-[#0d0318] font-sans text-[#f8f4ff] selection:bg-pink-600 selection:text-white">
-        {children}
-        <PwaInstallBanner />
+    <html
+      lang="en"
+      data-theme="light"
+      className="light h-full antialiased"
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-full flex flex-col bg-[var(--ll-bg)] font-sans text-[var(--ll-text)] transition-colors duration-200 selection:bg-[var(--ll-accent)] selection:text-[var(--ll-accent-ink)]">
+        <ThemeProvider>
+          {children}
+          <PwaInstallBanner />
+        </ThemeProvider>
       </body>
     </html>
   );

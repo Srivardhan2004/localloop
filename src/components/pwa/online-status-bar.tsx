@@ -72,8 +72,8 @@ export function OnlineStatusBar() {
       <span
         className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium ${
           isOnline
-            ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
-            : "border-amber-400/40 bg-amber-500/20 text-amber-200"
+            ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+            : "border-orange-300 bg-orange-50 text-orange-700 dark:border-yellow-400/45 dark:bg-yellow-500/20 dark:text-yellow-300"
         }`}
       >
         {isOnline ? (
@@ -94,7 +94,7 @@ export function OnlineStatusBar() {
           type="button"
           onClick={() => void handleManualSync()}
           disabled={!isOnline || syncing}
-          className="inline-flex items-center gap-1 rounded-full border border-pink-400/40 bg-pink-500/20 px-2.5 py-1 font-semibold text-pink-100 hover:bg-pink-500/30 disabled:opacity-60"
+          className="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-50 px-2.5 py-1 font-semibold text-blue-700 hover:bg-blue-100 dark:border-yellow-400/45 dark:bg-purple-500/20 dark:text-yellow-300 dark:hover:bg-purple-500/30 disabled:opacity-60"
         >
           <RefreshCw className={`h-3 w-3 ${syncing ? "animate-spin" : ""}`} />
           {syncing

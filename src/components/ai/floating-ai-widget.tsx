@@ -180,9 +180,9 @@ export function FloatingAiWidget({ role }: { role: AppRole }) {
   return (
     <div className="fixed right-5 bottom-5 z-50 flex flex-col items-end">
       {open && (
-        <div className="mb-3 flex max-h-[80vh] w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-pink-500/35 bg-[#160629] shadow-2xl shadow-pink-950/50 sm:w-[400px]">
+        <div className="mb-3 flex max-h-[80vh] w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-2xl shadow-slate-900/15 dark:border-purple-500/40 dark:bg-[#100b1a] dark:shadow-black/70 sm:w-[400px]">
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-pink-500/25 bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447] px-4 py-3 text-white">
+          <div className="ll-cta-primary flex items-center justify-between border-b border-black/10 px-4 py-3">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4" />
               <span className="text-sm font-semibold">
@@ -192,7 +192,7 @@ export function FloatingAiWidget({ role }: { role: AppRole }) {
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="rounded-lg p-1 hover:bg-white/20"
+              className="rounded-lg p-1 hover:bg-black/15"
               aria-label="Close AI assistant"
             >
               <X className="h-4 w-4" />
@@ -390,13 +390,13 @@ export function FloatingAiWidget({ role }: { role: AppRole }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-full bg-gradient-to-r from-[#8e11ba] via-[#e11d74] to-[#ff5447] px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-600/35 transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-pink-400 cursor-pointer"
+        className="ll-cta-primary flex items-center gap-2 rounded-full px-4 py-3 text-sm font-semibold transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-yellow-400 cursor-pointer"
       >
         <Bot className="h-5 w-5" />
         <span>AI Help</span>
         <Badge
           variant="default"
-          className="border-white/30 bg-white/20 text-[10px] text-white"
+          className="border-orange-300/60 bg-orange-500 text-[10px] text-white dark:border-purple-400/50 dark:bg-purple-600 dark:text-white"
         >
           Ask
         </Badge>

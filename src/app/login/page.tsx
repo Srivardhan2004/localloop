@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Store } from "lucide-react";
 import { LoginForm } from "@/components/auth/login-form";
+import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
 
@@ -20,17 +21,20 @@ export default async function LoginPage({
   const params = await searchParams;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
+    <main className="relative flex min-h-screen flex-col items-center justify-center px-4 py-12">
+      <div className="fixed top-4 right-4 z-30">
+        <ThemeSwitcher />
+      </div>
       <div className="mb-6 flex items-center gap-2.5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+        <div className="ll-logo-badge flex h-10 w-10 items-center justify-center rounded-xl">
           <Store className="h-5 w-5" />
         </div>
         <div>
-          <Link href="/" className="text-xl font-bold tracking-tight">
+          <Link href="/" className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
             LocalLoop
           </Link>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Local Business & Loyalty Platform
+          <p className="text-xs text-slate-500 dark:text-[#9e8ec2]">
+            Local Business &amp; Loyalty Platform
           </p>
         </div>
       </div>
