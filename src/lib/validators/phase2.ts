@@ -62,6 +62,7 @@ export const updateBusinessProfileSchema = z.object({
     .refine((v) => v === undefined || isValidQrImageDataUrl(v), {
       message: "Custom QR image must be a PNG, JPG, or WEBP under 300 KB.",
     }),
+  customReceiptNote: z.string().trim().max(400).optional(),
   enabledModules: z.record(z.string(), z.boolean()).optional(),
 });
 

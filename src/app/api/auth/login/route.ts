@@ -58,6 +58,21 @@ export async function POST(request: Request) {
 
   if (identifier.includes("@")) {
     resolvedEmail = identifier.toLowerCase();
+    if (getSupabaseServiceRoleEnv().isConfigured) {
+      const admin = createAdminClient();
+      const { data: emailProfile } = await admin
+        .from("user_profiles")
+        .select("is_active")
+        .eq("email", resolvedEmail)
+        .maybeSingle();
+
+      if (emailProfile?.is_active === false) {
+        return NextResponse.json(
+          { error: "This account has been deactivated. Contact support." },
+          { status: 403 }
+        );
+      }
+    }
   } else {
     const normalizedPhone = normalizeIndianPhone(identifier);
     if (!normalizedPhone) {

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getMsg91Status, sendMsg91EmailOtp } from "@/lib/messaging/msg91";
-import { sendAutomatedPhoneOtp } from "@/lib/messaging/phone-sim-otp";
+import {
+  sendAutomatedPhoneOtp,
+  sendEmailOnlyOtp,
+} from "@/lib/messaging/phone-sim-otp";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServiceRoleEnv } from "@/lib/supabase/env";
@@ -93,6 +96,7 @@ export async function POST(request: Request) {
     const autoRes = await sendAutomatedPhoneOtp({
       purpose: "register",
       phoneE164: phone,
+      email: email || undefined,
     });
     if (!autoRes.ok) {
       return NextResponse.json({ error: autoRes.message }, { status: 503 });
@@ -126,6 +130,19 @@ export async function POST(request: Request) {
       channel: "email",
       provider: "msg91",
       message: `6-digit Email OTP sent to ${email} via MSG91.`,
+    });
+  }
+
+  const customEmailRes = await sendEmailOnlyOtp({
+    purpose: "register",
+    email,
+  });
+  if (customEmailRes.ok) {
+    return NextResponse.json({
+      ok: true,
+      channel: "email",
+      provider: "transactional_email",
+      message: customEmailRes.message,
     });
   }
 

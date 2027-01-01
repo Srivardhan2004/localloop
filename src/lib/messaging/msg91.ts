@@ -10,6 +10,11 @@ import {
   sendPhoneSimTextMessage,
   sendWhatsAppGatewayTextMessage,
 } from "./phone-sim-otp";
+import {
+  buildWelcomingReceiptEmailHtml,
+  escapeHtml,
+  sendTransactionalEmail,
+} from "./email";
 import { dispatchVendorWhatsAppInvoice } from "@/lib/whatsapp/dispatch-invoice";
 
 export { getMsg91Status, toMsg91Mobile, type Msg91StatusSummary };
@@ -127,7 +132,10 @@ export async function verifyMsg91SmsOtp(params: {
   return { ok: true, message: payload.message || "Mobile OTP verified." };
 }
 
-function buildEmailOtpStorageKey(purpose: "register" | "reset", email: string): string {
+function buildEmailOtpStorageKey(
+  purpose: "register" | "reset" | "login",
+  email: string
+): string {
   const digest = crypto
     .createHash("sha256")
     .update(`${purpose}:${email.trim().toLowerCase()}`)
@@ -149,7 +157,7 @@ function hashOtpCode(purpose: string, email: string, otp: string): string {
  * and dispatches it using MSG91 Email API v5 (POST /api/v5/email/send).
  */
 export async function sendMsg91EmailOtp(params: {
-  purpose: "register" | "reset";
+  purpose: "register" | "reset" | "login";
   email: string;
   recipientName?: string;
 }): Promise<Msg91ApiResult> {
@@ -231,7 +239,7 @@ export async function sendMsg91EmailOtp(params: {
 
 /** Verifies & consumes an Email OTP challenge previously sent via MSG91 Email API. */
 export async function verifyMsg91EmailOtp(params: {
-  purpose: "register" | "reset";
+  purpose: "register" | "reset" | "login";
   email: string;
   otp: string;
 }): Promise<Msg91ApiResult> {
@@ -469,25 +477,13 @@ export async function dispatchMsg91WhatsAppCampaign(params: {
   };
 }
 
-/** Dispatches promotional / transactional emails via MSG91 Email API v5. */
+/** Dispatches promotional / transactional emails via MSG91 Email API v5 or Resend. */
 export async function dispatchMsg91EmailCampaign(params: {
   recipients: readonly Msg91CampaignRecipient[];
   businessName: string;
   title: string;
   couponCode: string | null;
 }): Promise<{ dispatched: boolean; statusNote: string }> {
-  const authkey = process.env.MSG91_AUTH_KEY?.trim();
-  const domain = process.env.MSG91_EMAIL_DOMAIN?.trim();
-  const templateId = process.env.MSG91_EMAIL_CAMPAIGN_TEMPLATE_ID?.trim();
-
-  if (!authkey || !domain || !templateId) {
-    return {
-      dispatched: false,
-      statusNote:
-        "Delivered to LocalLoop Customer Inbox (set MSG91_AUTH_KEY, MSG91_EMAIL_DOMAIN & MSG91_EMAIL_CAMPAIGN_TEMPLATE_ID for live Email)",
-    };
-  }
-
   const emailRecipients = params.recipients.filter((r) => Boolean(r.email));
   if (emailRecipients.length === 0) {
     return {
@@ -496,60 +492,95 @@ export async function dispatchMsg91EmailCampaign(params: {
     };
   }
 
-  const fromEmail =
-    process.env.MSG91_EMAIL_FROM?.trim() || `offers@${domain}`;
+  const authkey = process.env.MSG91_AUTH_KEY?.trim();
+  const domain = process.env.MSG91_EMAIL_DOMAIN?.trim();
+  const templateId = process.env.MSG91_EMAIL_CAMPAIGN_TEMPLATE_ID?.trim();
 
-  const res = await fetch("https://control.msg91.com/api/v5/email/send", {
-    method: "POST",
-    headers: {
-      authkey,
-      accept: "application/json",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      recipients: emailRecipients.map((r) => ({
-        to: [{ name: r.full_name, email: r.email! }],
-        variables: {
-          customer_name: r.full_name,
-          business_name: params.businessName,
-          title: params.title,
-          message: r.renderedMessage,
-          coupon_code: params.couponCode ?? "",
-        },
-      })),
-      from: { name: params.businessName, email: fromEmail },
-      domain,
-      template_id: templateId,
-    }),
-  });
+  if (authkey && domain && templateId) {
+    const fromEmail =
+      process.env.MSG91_EMAIL_FROM?.trim() || `offers@${domain}`;
 
-  const payload = await parseMsg91Json(res);
-  if (!res.ok || payload.type === "error") {
+    const res = await fetch("https://control.msg91.com/api/v5/email/send", {
+      method: "POST",
+      headers: {
+        authkey,
+        accept: "application/json",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        recipients: emailRecipients.map((r) => ({
+          to: [{ name: r.full_name, email: r.email! }],
+          variables: {
+            customer_name: r.full_name,
+            business_name: params.businessName,
+            title: params.title,
+            message: r.renderedMessage,
+            coupon_code: params.couponCode ?? "",
+          },
+        })),
+        from: { name: params.businessName, email: fromEmail },
+        domain,
+        template_id: templateId,
+      }),
+    });
+
+    const payload = await parseMsg91Json(res);
+    if (res.ok && payload.type !== "error") {
+      return {
+        dispatched: true,
+        statusNote: "Dispatched via MSG91 Email API v5 + Customer Inbox",
+      };
+    }
+  }
+
+  let deliveredCount = 0;
+  let lastNote = "";
+  const sampleRecipients = emailRecipients.slice(0, 25);
+  for (const r of sampleRecipients) {
+    const couponLine = params.couponCode
+      ? `<p style="margin:12px 0;padding:10px 14px;background:#fef3c7;border-radius:8px;font-weight:700;color:#92400e;">Use Coupon Code: ${escapeHtml(params.couponCode)}</p>`
+      : "";
+    const emailRes = await sendTransactionalEmail({
+      to: r.email!,
+      toName: r.full_name,
+      fromName: params.businessName,
+      subject: `${params.title} — ${params.businessName}`,
+      text: `${params.title}\n\n${r.renderedMessage}`,
+      html: `<div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;"><p style="font-size:11px;font-weight:700;text-transform:uppercase;color:#2563eb;margin:0 0 6px;">${escapeHtml(params.businessName)} · Exclusive Offer</p><h2 style="margin:0 0 12px;">${escapeHtml(params.title)}</h2><p style="font-size:14px;line-height:1.6;color:#1e293b;">${escapeHtml(r.renderedMessage)}</p>${couponLine}<p style="font-size:11px;color:#64748b;margin-top:20px;">Sent via LocalLoop</p></div>`,
+    });
+    if (emailRes.ok) deliveredCount += 1;
+    lastNote = emailRes.note;
+  }
+
+  if (deliveredCount > 0) {
     return {
-      dispatched: false,
-      statusNote: `Delivered to Customer Inbox; MSG91 Email returned: ${payload.message || res.status}`,
+      dispatched: true,
+      statusNote: `Dispatched Email to ${deliveredCount}/${emailRecipients.length} customer(s) + Customer Inbox`,
     };
   }
 
   return {
-    dispatched: true,
-    statusNote: "Dispatched via MSG91 Email API v5 + Customer Inbox",
+    dispatched: false,
+    statusNote:
+      lastNote ||
+      "Delivered to LocalLoop Customer Inbox (add RESEND_API_KEY or MSG91 Email env vars for live Email)",
   };
 }
 
 export interface TransactionalReceiptResult {
   sent: boolean;
-  channel: "whatsapp" | "sms" | "whatsapp+sms" | "inbox_only";
+  channel: string;
   statusNote: string;
 }
 
 /**
- * Automatically sends a transactional digital receipt link to the customer's
- * mobile number via MSG91 WhatsApp API v5 and/or MSG91 SMS Flow v5 after checkout.
+ * Automatically sends a welcoming transactional digital receipt link to the customer's
+ * mobile number / email via SMS, WhatsApp, and/or Email.
  */
 export async function sendTransactionalReceiptMessage(params: {
   businessId?: string;
-  phoneE164: string;
+  phoneE164?: string;
+  email?: string;
   customerName: string;
   businessName: string;
   billNumber: string;
@@ -559,42 +590,74 @@ export async function sendTransactionalReceiptMessage(params: {
   receiptUrl: string;
   itemsSummary?: string;
   loyaltyText?: string;
+  customMessage?: string;
   consentGranted?: boolean;
   forceResend?: boolean;
-  channels?: { sms?: boolean; whatsapp?: boolean };
+  channels?: { sms?: boolean; whatsapp?: boolean; email?: boolean };
 }): Promise<TransactionalReceiptResult> {
-  const sendSms = params.channels?.sms ?? true;
-  const sendWhatsapp = params.channels?.whatsapp ?? true;
+  const hasPhone = Boolean(params.phoneE164?.trim());
+  const sendSms = (params.channels?.sms ?? true) && hasPhone;
+  const sendWhatsapp = (params.channels?.whatsapp ?? true) && hasPhone;
+  const cleanEmail = params.email?.trim().toLowerCase() ?? "";
+  const sendEmail =
+    Boolean(params.channels?.email) && Boolean(cleanEmail && cleanEmail.includes("@"));
   const authkey = process.env.MSG91_AUTH_KEY?.trim();
-  const mobile = toMsg91Mobile(params.phoneE164);
+  const mobile = hasPhone ? toMsg91Mobile(params.phoneE164!) : "";
   const amountLabel = `₹${params.totalAmount.toLocaleString("en-IN")}`;
   const savingsSuffix =
     params.discountAmount > 0
       ? ` (Saved ₹${params.discountAmount.toLocaleString("en-IN")})`
       : "";
-  const summaryText = `Bill ${params.billNumber} at ${params.businessName}: Paid ${amountLabel} via ${params.paymentMethod.toUpperCase()}${savingsSuffix}. Receipt: ${params.receiptUrl}`;
+  const customNote = params.customMessage?.trim() ?? "";
+  const customNoteSuffix = customNote ? ` Note: ${customNote}` : "";
+  const summaryText = `Thank you for visiting ${params.businessName}! Bill ${params.billNumber}: Paid ${amountLabel} via ${params.paymentMethod.toUpperCase()}${savingsSuffix}.${customNoteSuffix} Receipt: ${params.receiptUrl}`;
   const whatsappText = [
-    `*${params.businessName}* · Bill *${params.billNumber}*`,
-    `Customer: ${params.customerName || "Customer"} (${params.phoneE164})`,
+    `*Thank you for shopping at ${params.businessName}!*`,
+    `Bill *${params.billNumber}* · ${params.customerName || "Valued Customer"}`,
     params.itemsSummary ? `Items: ${params.itemsSummary}` : "",
-    `Total Paid: ${amountLabel} via ${params.paymentMethod.toUpperCase()}${savingsSuffix}`,
+    `Total Paid: *${amountLabel}* (${params.paymentMethod.toUpperCase()})${savingsSuffix}`,
     params.loyaltyText ? `Loyalty: ${params.loyaltyText}` : "",
-    `Digital Receipt: ${params.receiptUrl}`,
+    customNote ? `Message: ${customNote}` : "",
+    `View / Print Receipt: ${params.receiptUrl}`,
   ]
     .filter(Boolean)
     .join("\n");
 
-  if (!sendSms && !sendWhatsapp) {
+  if (!sendSms && !sendWhatsapp && !sendEmail) {
     return {
       sent: false,
       channel: "inbox_only",
-      statusNote: "Saved to Customer Inbox (SMS/WhatsApp skipped — send anytime from Receipt)",
+      statusNote: "Saved to Customer Inbox (add phone or email to dispatch live receipt)",
     };
   }
 
+  const runEmailDispatch = async (): Promise<{ ok: boolean; note: string }> => {
+    if (!sendEmail) return { ok: false, note: "" };
+    const res = await sendTransactionalEmail({
+      to: cleanEmail,
+      toName: params.customerName || "Customer",
+      fromName: params.businessName,
+      subject: `Receipt ${params.billNumber} from ${params.businessName} (${amountLabel})`,
+      text: `${whatsappText}\n\nOpen receipt: ${params.receiptUrl}`,
+      html: buildWelcomingReceiptEmailHtml({
+        businessName: params.businessName,
+        customerName: params.customerName || "Valued Customer",
+        billNumber: params.billNumber,
+        totalAmount: params.totalAmount,
+        discountAmount: params.discountAmount,
+        paymentMethod: params.paymentMethod,
+        itemsSummary: params.itemsSummary || "",
+        receiptUrl: params.receiptUrl,
+        customMessage: customNote,
+        loyaltyText: params.loyaltyText,
+      }),
+    });
+    return { ok: res.ok, note: res.note };
+  };
+
   const runWhatsAppDispatch = async (): Promise<{ ok: boolean; note: string }> => {
     if (!sendWhatsapp) return { ok: false, note: "" };
-    if (params.businessId) {
+    if (params.businessId && params.phoneE164) {
       const vendorResult = await dispatchVendorWhatsAppInvoice({
         vendorId: params.businessId,
         billId: params.billNumber,
@@ -620,7 +683,7 @@ export async function sendTransactionalReceiptMessage(params: {
         process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim())
     ) {
       return sendWhatsAppGatewayTextMessage({
-        phoneE164: params.phoneE164,
+        phoneE164: params.phoneE164!,
         messageText: whatsappText,
         vendorId: params.businessId ?? null,
         billId: params.billNumber,
@@ -630,30 +693,31 @@ export async function sendTransactionalReceiptMessage(params: {
   };
 
   if (!authkey) {
-    const [simRes, waRes] = await Promise.all([
+    const [simRes, waRes, emailRes] = await Promise.all([
       sendSms && getPhoneSimGatewayConfig().isConfigured
         ? sendPhoneSimTextMessage({
-            phoneE164: params.phoneE164,
+            phoneE164: params.phoneE164!,
             messageText: summaryText,
           })
         : Promise.resolve({ ok: false, note: "" }),
       runWhatsAppDispatch(),
+      runEmailDispatch(),
     ]);
 
-    if (simRes.ok || waRes.ok) {
-      const channel: TransactionalReceiptResult["channel"] =
-        simRes.ok && waRes.ok
-          ? "whatsapp+sms"
-          : waRes.ok
-            ? "whatsapp"
-            : "sms";
+    if (simRes.ok || waRes.ok || emailRes.ok) {
+      const deliveredParts = [
+        waRes.ok ? "whatsapp" : "",
+        simRes.ok ? "sms" : "",
+        emailRes.ok ? "email" : "",
+      ].filter(Boolean);
       const notes = [
         simRes.ok ? simRes.note : sendSms && simRes.note ? `SMS: ${simRes.note}` : "",
         waRes.ok ? waRes.note : sendWhatsapp && waRes.note ? `WA: ${waRes.note}` : "",
+        emailRes.ok ? emailRes.note : sendEmail && emailRes.note ? `Email: ${emailRes.note}` : "",
       ].filter(Boolean);
       return {
         sent: true,
-        channel,
+        channel: deliveredParts.join("+") || "inbox_only",
         statusNote: `Customer Inbox + ${notes.join(" · ")}`,
       };
     }
@@ -661,6 +725,7 @@ export async function sendTransactionalReceiptMessage(params: {
     const failReasons = [
       sendSms && simRes.note ? `SMS: ${simRes.note}` : "",
       sendWhatsapp && waRes.note ? `WhatsApp: ${waRes.note}` : "",
+      sendEmail && emailRes.note ? `Email: ${emailRes.note}` : "",
     ].filter(Boolean);
 
     return {
@@ -669,7 +734,7 @@ export async function sendTransactionalReceiptMessage(params: {
       statusNote:
         failReasons.length > 0
           ? `Saved to Customer Inbox (${failReasons.join(" · ")})`
-          : "Delivered to Customer Inbox (connect SMSGate / OpenWA-OTP / WhatsApp Bridge for phone delivery)",
+          : "Delivered to Customer Inbox (connect SMSGate / WhatsApp Bridge / Resend Email)",
     };
   }
 
@@ -781,14 +846,15 @@ export async function sendTransactionalReceiptMessage(params: {
     }
   }
 
-  const [simRes, waRes] = await Promise.all([
+  const [simRes, waRes, emailRes] = await Promise.all([
     sendSms && !smsSent && getPhoneSimGatewayConfig().isConfigured
       ? sendPhoneSimTextMessage({
-          phoneE164: params.phoneE164,
+          phoneE164: params.phoneE164!,
           messageText: summaryText,
         })
       : Promise.resolve({ ok: false, note: "" }),
     !whatsappSent ? runWhatsAppDispatch() : Promise.resolve({ ok: false, note: "" }),
+    runEmailDispatch(),
   ]);
 
   if (simRes.ok) {
@@ -805,21 +871,25 @@ export async function sendTransactionalReceiptMessage(params: {
     notes.push(`WhatsApp: ${waRes.note}`);
   }
 
-  const channel: TransactionalReceiptResult["channel"] =
-    whatsappSent && smsSent
-      ? "whatsapp+sms"
-      : whatsappSent
-        ? "whatsapp"
-        : smsSent
-          ? "sms"
-          : "inbox_only";
+  const emailSent = emailRes.ok;
+  if (emailRes.ok) {
+    notes.push(emailRes.note);
+  } else if (sendEmail && emailRes.note) {
+    notes.push(`Email: ${emailRes.note}`);
+  }
+
+  const deliveredParts = [
+    whatsappSent ? "whatsapp" : "",
+    smsSent ? "sms" : "",
+    emailSent ? "email" : "",
+  ].filter(Boolean);
 
   return {
-    sent: whatsappSent || smsSent,
-    channel,
+    sent: whatsappSent || smsSent || emailSent,
+    channel: deliveredParts.join("+") || "inbox_only",
     statusNote:
       notes.length > 0
         ? `Customer Inbox + ${notes.join(" · ")}`
-        : "Delivered to Customer Inbox (add MSG91 WhatsApp/SMS template env vars for automatic phone delivery)",
+        : "Delivered to Customer Inbox (add SMSGate / WhatsApp Bridge / Resend Email for automatic delivery)",
   };
 }

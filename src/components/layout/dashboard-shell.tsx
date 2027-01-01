@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Store } from "lucide-react";
 import { FloatingAiWidget } from "@/components/ai/floating-ai-widget";
 import { Badge } from "@/components/ui/badge";
+import { LiveNotificationCenter } from "@/components/notifications/live-notification-center";
 import { OnlineStatusBar } from "@/components/pwa/online-status-bar";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { SignOutButton } from "@/components/layout/sign-out-button";
@@ -38,7 +39,7 @@ export function DashboardShell({
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       {/* Sidebar */}
-      <aside className="flex w-full flex-col justify-between border-b border-slate-200 bg-[var(--ll-sidebar)] p-5 backdrop-blur-md transition-colors duration-200 dark:border-purple-500/25 md:w-64 md:shrink-0 md:border-r md:border-b-0">
+      <aside className="no-print flex w-full flex-col justify-between border-b border-slate-200 bg-[var(--ll-sidebar)] p-5 backdrop-blur-md transition-colors duration-200 dark:border-purple-500/25 md:w-64 md:shrink-0 md:border-r md:border-b-0">
         <div className="space-y-6">
           <div className="flex items-center gap-2.5">
             <div className="ll-logo-badge flex h-9 w-9 items-center justify-center rounded-xl">
@@ -89,7 +90,7 @@ export function DashboardShell({
 
       {/* Main Content */}
       <div className="flex-1">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[var(--ll-header)] px-6 py-4 backdrop-blur-md transition-colors duration-200 dark:border-purple-500/25">
+        <header className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[var(--ll-header)] px-6 py-4 backdrop-blur-md transition-colors duration-200 dark:border-purple-500/25">
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
               {title}
@@ -99,6 +100,7 @@ export function DashboardShell({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            <LiveNotificationCenter role={role} />
             <ThemeSwitcher compact />
             <OnlineStatusBar />
           </div>

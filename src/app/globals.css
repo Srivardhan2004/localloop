@@ -688,3 +688,47 @@ html[data-theme="dark"] .ll-cta-accent {
     transform: none !important;
   }
 }
+
+/* ============================================================================
+   Print Styles (Ink-Friendly Crisp Bill Receipts & Invoices)
+   ============================================================================ */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .ll-print-receipt {
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  .ll-print-receipt * {
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+}

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, KeyRound, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 export function ForgotPasswordForm({
   smsOtpConfigured = false,
@@ -216,8 +217,7 @@ export function ForgotPasswordForm({
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
               New Password
             </label>
-            <Input
-              type="password"
+            <PasswordInput
               minLength={8}
               placeholder="Minimum 8 characters"
               value={newPassword}
@@ -229,8 +229,7 @@ export function ForgotPasswordForm({
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
               Confirm New Password
             </label>
-            <Input
-              type="password"
+            <PasswordInput
               minLength={8}
               placeholder="Re-enter new password"
               value={confirmPassword}

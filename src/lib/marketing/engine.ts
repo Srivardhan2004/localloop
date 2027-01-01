@@ -5,7 +5,7 @@ import {
 
 export const DAILY_CAMPAIGN_MESSAGE_LIMIT = 500;
 
-export type CampaignChannel = "in_app" | "whatsapp" | "sms" | "email";
+export type CampaignChannel = "in_app" | "whatsapp" | "sms" | "email" | "all";
 export type CampaignTargetSegment =
   | "all_opted_in"
   | CustomerSegment
@@ -138,6 +138,8 @@ export function hasChannelConsent(
       return { allowed: false, reason: "Customer email address missing." };
     }
   }
+  // When channel === "all", every marketing_consent customer receives their App Screen Popup
+  // plus whichever SMS, WhatsApp, and Email channels they opted into.
   return { allowed: true };
 }
 

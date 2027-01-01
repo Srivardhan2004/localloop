@@ -73,6 +73,9 @@ export function BusinessSettingsPanel({
   const [upiQrImage, setUpiQrImage] = useState(
     business.settings?.upi_qr_image ?? ""
   );
+  const [customReceiptNote, setCustomReceiptNote] = useState(
+    business.settings?.custom_receipt_note ?? ""
+  );
   const [enabledModules, setEnabledModules] = useState<Record<string, boolean>>(
     business.settings?.enabled_modules ?? {}
   );
@@ -110,6 +113,7 @@ export function BusinessSettingsPanel({
           loyaltyEnabled,
           upiId,
           upiQrImage,
+          customReceiptNote,
           enabledModules,
         }),
       });
@@ -336,6 +340,24 @@ export function BusinessSettingsPanel({
                   />
                 </div>
               )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">
+                Default Receipt Greeting / Offer Message (Optional)
+              </label>
+              <textarea
+                rows={2}
+                maxLength={400}
+                value={customReceiptNote}
+                onChange={(e) => setCustomReceiptNote(e.target.value)}
+                placeholder="e.g., Thank you for visiting! Show this receipt on your next visit for 10% OFF or double loyalty points."
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+              />
+              <p className="text-[11px] text-slate-500">
+                Printed at the bottom of digital/paper bills and included in SMS,
+                WhatsApp & Email receipts. You can also customize it per bill in POS.
+              </p>
             </div>
 
             <div className="space-y-1.5">

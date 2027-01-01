@@ -23,6 +23,7 @@ export interface BusinessSettingsSummary {
   loyalty_enabled: boolean;
   upi_id: string | null;
   upi_qr_image: string | null;
+  custom_receipt_note: string | null;
   enabled_modules: Record<string, boolean>;
 }
 
@@ -213,6 +214,12 @@ export const getCurrentUserContext = cache(
                 ? ((settingsRow.enabled_modules as Record<string, unknown>)
                     .upi_qr_image as string)
                 : null,
+            custom_receipt_note:
+              typeof (settingsRow.enabled_modules as Record<string, unknown>)
+                ?.custom_receipt_note === "string"
+                ? ((settingsRow.enabled_modules as Record<string, unknown>)
+                    .custom_receipt_note as string)
+                : null,
             enabled_modules: Object.fromEntries(
               Object.entries(
                 (settingsRow.enabled_modules as Record<string, unknown>) ?? {}
@@ -310,6 +317,12 @@ export const getCurrentUserContext = cache(
                       ?.upi_qr_image === "string"
                       ? ((sRow.enabled_modules as Record<string, unknown>)
                           .upi_qr_image as string)
+                      : null,
+                  custom_receipt_note:
+                    typeof (sRow.enabled_modules as Record<string, unknown>)
+                      ?.custom_receipt_note === "string"
+                      ? ((sRow.enabled_modules as Record<string, unknown>)
+                          .custom_receipt_note as string)
                       : null,
                   enabled_modules: Object.fromEntries(
                     Object.entries(

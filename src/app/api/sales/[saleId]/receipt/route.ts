@@ -8,10 +8,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 const sendReceiptSchema = z.object({
   channels: z
-    .array(z.enum(["sms", "whatsapp"]))
+    .array(z.enum(["sms", "whatsapp", "email"]))
     .min(1)
     .default(["sms"]),
   phone: z.string().trim().optional(),
+  email: z.string().trim().optional(),
+  customMessage: z.string().trim().max(400).optional(),
 });
 
 export async function POST(
@@ -60,9 +62,46 @@ export async function POST(
     ? normalizeIndianPhone(parsed.data.phone)
     : sale.customer_phone_e164;
 
-  if (!targetPhone) {
+  let targetEmail = parsed.data.email?.trim().toLowerCase() ?? "";
+  if (!targetEmail && targetPhone) {
+    const { data: linkedCust } = await admin
+      .from("customer_business_links")
+      .select("email")
+      .eq("business_id", access.actor.businessId)
+      .eq("phone_e164", targetPhone)
+      .maybeSingle();
+    targetEmail = linkedCust?.email?.trim().toLowerCase() ?? "";
+  }
+
+  const { data: bizSettings } = await admin
+    .from("business_settings")
+    .select("enabled_modules")
+    .eq("business_id", access.actor.businessId)
+    .maybeSingle();
+  const savedReceiptNote =
+    typeof (bizSettings?.enabled_modules as Record<string, unknown> | null)
+      ?.custom_receipt_note === "string"
+      ? String(
+          (bizSettings?.enabled_modules as Record<string, unknown>)
+            .custom_receipt_note
+        )
+      : "";
+  const effectiveCustomMessage =
+    parsed.data.customMessage?.trim() || savedReceiptNote || undefined;
+
+  const wantSms = parsed.data.channels.includes("sms");
+  const wantWhatsapp = parsed.data.channels.includes("whatsapp");
+  const wantEmail = parsed.data.channels.includes("email");
+
+  if ((wantSms || wantWhatsapp) && !wantEmail && !targetPhone) {
     return NextResponse.json(
       { error: "Enter a valid 10-digit customer mobile number first." },
+      { status: 400 }
+    );
+  }
+  if (wantEmail && !targetEmail && !targetPhone) {
+    return NextResponse.json(
+      { error: "Enter a customer email address or mobile number first." },
       { status: 400 }
     );
   }
@@ -82,12 +121,11 @@ export async function POST(
 
   const origin = resolvePublicOrigin(request);
   const receiptUrl = buildReceiptUrl({ origin, saleId: sale.id });
-  const wantSms = parsed.data.channels.includes("sms");
-  const wantWhatsapp = parsed.data.channels.includes("whatsapp");
 
   const receiptDelivery = await sendTransactionalReceiptMessage({
     businessId: access.actor.businessId,
-    phoneE164: targetPhone,
+    phoneE164: targetPhone || undefined,
+    email: targetEmail || undefined,
     customerName: sale.customer_name || "Customer",
     businessName: access.actor.businessName,
     billNumber: sale.bill_number,
@@ -96,8 +134,9 @@ export async function POST(
     paymentMethod: sale.payment_method || "cash",
     receiptUrl,
     itemsSummary,
+    customMessage: effectiveCustomMessage,
     forceResend: true,
-    channels: { sms: wantSms, whatsapp: wantWhatsapp },
+    channels: { sms: wantSms, whatsapp: wantWhatsapp, email: wantEmail },
   });
 
   if (!receiptDelivery.sent) {

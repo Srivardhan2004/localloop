@@ -7,6 +7,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  Mail,
   MessageCircle,
   Minus,
   Plus,
@@ -145,6 +146,8 @@ export function PosPanel({
   const [branchId, setBranchId] = useState(branches[0]?.id ?? "");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [customReceiptMessage, setCustomReceiptMessage] = useState("");
   const [billDiscount, setBillDiscount] = useState("0");
   const [couponCode, setCouponCode] = useState("");
   const [couponInfo, setCouponInfo] = useState<{
@@ -164,6 +167,8 @@ export function PosPanel({
   // Receipt & Refund states
   const [receiptSale, setReceiptSale] = useState<SaleHistoryRow | null>(null);
   const [receiptPhoneDraft, setReceiptPhoneDraft] = useState("");
+  const [receiptEmailDraft, setReceiptEmailDraft] = useState("");
+  const [receiptNoteDraft, setReceiptNoteDraft] = useState("");
   const [refundTarget, setRefundTarget] = useState<SaleHistoryRow | null>(null);
   const [refundReason, setRefundReason] = useState("");
   const [refundRestock, setRefundRestock] = useState(true);
@@ -426,6 +431,7 @@ export function PosPanel({
       branchId: branchId || null,
       customerName,
       customerPhone,
+      customerEmail,
       paymentMethod,
       referenceNo,
       billDiscount: Math.max(0, Number(billDiscount) || 0),
@@ -433,6 +439,7 @@ export function PosPanel({
       redeemRewardId: selectedReward?.id ?? null,
       taxRatePercent: Number(taxRatePercent) || 0,
       sendReceiptNotification: sendReceiptOnCheckout,
+      customReceiptMessage,
       items: cart.map((c) =>
         c.itemType === "product"
           ? {
@@ -598,9 +605,29 @@ export function PosPanel({
       );
 
       setReceiptSale(createdSummary);
+      setReceiptNoteDraft(customReceiptMessage);
+      setReceiptEmailDraft(customerEmail);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("localloop-notify", {
+            detail: {
+              id: `sale-${createdSummary.id}`,
+              title: `Bill ${createdSummary.bill_number} Paid (${formatInr(createdSummary.total_amount)})`,
+              message:
+                data.receiptDelivery?.statusNote ||
+                `Completed via ${paymentMethod.toUpperCase()}`,
+              type: "receipt",
+              href: data.receiptUrl || `/receipt/${createdSummary.id}`,
+              businessName,
+            },
+          })
+        );
+      }
       setCart([]);
       setCustomerName("");
       setCustomerPhone("");
+      setCustomerEmail("");
+      setCustomReceiptMessage("");
       setLookupDetails(null);
       setCustomerLookupNote(null);
       setSelectedReward(null);
@@ -659,12 +686,23 @@ export function PosPanel({
 
   async function handleSendReceipt(
     sale: SaleHistoryRow,
-    channels: Array<"sms" | "whatsapp">,
-    overridePhone?: string
+    channels: Array<"sms" | "whatsapp" | "email">,
+    overridePhone?: string,
+    overrideEmail?: string,
+    customMessage?: string
   ) {
     const phoneToUse = (overridePhone ?? sale.customer_phone_e164 ?? "").trim();
-    if (!phoneToUse) {
-      setError("Enter a 10-digit customer mobile number to send the receipt.");
+    const emailToUse = (overrideEmail ?? receiptEmailDraft ?? "").trim();
+    const wantsPhone =
+      channels.includes("sms") || channels.includes("whatsapp");
+    const wantsEmail = channels.includes("email");
+
+    if (wantsPhone && !wantsEmail && !phoneToUse) {
+      setError("Enter a 10-digit customer mobile number to send SMS / WhatsApp.");
+      return;
+    }
+    if (wantsEmail && !emailToUse && !phoneToUse) {
+      setError("Enter a customer email address or mobile number first.");
       return;
     }
     setError(null);
@@ -674,7 +712,12 @@ export function PosPanel({
       const res = await fetch(`/api/sales/${sale.id}/receipt`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channels, phone: phoneToUse }),
+        body: JSON.stringify({
+          channels,
+          phone: phoneToUse || undefined,
+          email: emailToUse || undefined,
+          customMessage: (customMessage ?? receiptNoteDraft).trim() || undefined,
+        }),
       });
       const json = (await res.json()) as {
         error?: string;
@@ -696,6 +739,20 @@ export function PosPanel({
             }
           : prev
       );
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("localloop-notify", {
+            detail: {
+              id: `receipt-sent-${sale.id}-${Date.now()}`,
+              title: `Receipt ${sale.bill_number} Dispatched`,
+              message: note,
+              type: "receipt",
+              href: json.receiptUrl || `/receipt/${sale.id}`,
+              businessName,
+            },
+          })
+        );
+      }
     } catch {
       setError("Network error sending receipt.");
     } finally {
@@ -729,7 +786,7 @@ export function PosPanel({
   return (
     <div className="space-y-6">
       {/* Live Sales KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="no-print grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader>
             <p className="text-xs font-medium uppercase text-slate-500">
@@ -804,21 +861,26 @@ export function PosPanel({
 
       {/* Printable Receipt Modal/Card */}
       {receiptSale && (
-        <Card className="border-indigo-300 bg-white dark:border-indigo-700 dark:bg-slate-900">
-          <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <Receipt className="h-5 w-5 text-indigo-600" />
+        <Card className="ll-print-receipt border-2 border-indigo-300 bg-white dark:border-purple-500/40 dark:bg-[#100b1a]">
+          <CardHeader className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-blue-600/10 via-white to-orange-500/10 dark:border-purple-500/30 dark:from-purple-600/20 dark:via-[#100b1a] dark:to-yellow-400/10">
+            <div className="flex items-start gap-2.5">
+              <Receipt className="mt-0.5 h-5 w-5 text-blue-600 dark:text-yellow-400" />
               <div>
-                <h3 className="font-semibold">
-                  Receipt · {receiptSale.bill_number}
+                <p className="text-[10px] font-bold uppercase tracking-widest text-blue-600 dark:text-yellow-400">
+                  Thank You for Shopping With Us!
+                </p>
+                <h3 className="text-base font-extrabold">
+                  {businessName} · Bill #{receiptSale.bill_number}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {businessName} ·{" "}
-                  {new Date(receiptSale.sold_at).toLocaleString()}
+                  {new Date(receiptSale.sold_at).toLocaleString("en-IN", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="no-print flex flex-wrap gap-2">
               {receiptSale.receipt_url && (
                 <a
                   href={receiptSale.receipt_url}
@@ -827,78 +889,8 @@ export function PosPanel({
                   className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-purple-500/40 dark:bg-[#090611] dark:text-yellow-300 dark:hover:bg-purple-500/15"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
-                  Digital Receipt
+                  Full Digital Invoice
                 </a>
-              )}
-              {receiptSale.customer_phone_e164 ? (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={sendingReceiptId === receiptSale.id}
-                    onClick={() => void handleSendReceipt(receiptSale, ["sms"])}
-                  >
-                    <Smartphone className="h-3.5 w-3.5" />
-                    {sendingReceiptId === receiptSale.id
-                      ? "Sending..."
-                      : "Send SMS Receipt"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="primary"
-                    disabled={sendingReceiptId === receiptSale.id}
-                    onClick={() =>
-                      void handleSendReceipt(receiptSale, ["sms", "whatsapp"])
-                    }
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    Send SMS + WhatsApp
-                  </Button>
-                  <a
-                    href={`https://wa.me/${receiptSale.customer_phone_e164.replace(/\D/g, "")}?text=${encodeURIComponent(
-                      `Thank you for shopping at ${businessName}!\nBill: ${receiptSale.bill_number}\nTotal Paid: ${formatInr(receiptSale.total_amount)} (${receiptSale.payment_method.toUpperCase()})${receiptSale.discount_amount > 0 ? `\nYou Saved: ${formatInr(receiptSale.discount_amount)}` : ""}${receiptSale.receipt_url ? `\nView Receipt: ${receiptSale.receipt_url}` : ""}`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-500"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5" />
-                    WhatsApp App
-                  </a>
-                </>
-              ) : (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Input
-                    type="tel"
-                    placeholder="Customer 10-digit mobile"
-                    value={receiptPhoneDraft}
-                    onChange={(e) => setReceiptPhoneDraft(e.target.value)}
-                    className="h-8 w-44 text-xs"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="primary"
-                    disabled={
-                      sendingReceiptId === receiptSale.id ||
-                      !receiptPhoneDraft.trim()
-                    }
-                    onClick={() =>
-                      void handleSendReceipt(
-                        receiptSale,
-                        ["sms", "whatsapp"],
-                        receiptPhoneDraft
-                      )
-                    }
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    {sendingReceiptId === receiptSale.id
-                      ? "Sending..."
-                      : "Send SMS + WA"}
-                  </Button>
-                </div>
               )}
               <Button
                 size="sm"
@@ -906,7 +898,7 @@ export function PosPanel({
                 onClick={() => window.print()}
               >
                 <Printer className="h-3.5 w-3.5" />
-                Print
+                Print Full Bill
               </Button>
               <Button
                 size="sm"
@@ -917,29 +909,174 @@ export function PosPanel({
               </Button>
             </div>
           </CardHeader>
-          <CardContent className="space-y-3 pt-4 text-xs">
+          <CardContent className="space-y-4 pt-4 text-xs">
+            {/* Multi-channel Dispatcher & Owner Custom Message Editor (hidden in Print) */}
+            <div className="no-print space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-purple-500/25 dark:bg-slate-900/50">
+              <div className="grid gap-2 sm:grid-cols-2">
+                {!receiptSale.customer_phone_e164 ? (
+                  <Input
+                    type="tel"
+                    placeholder="Customer 10-digit mobile"
+                    value={receiptPhoneDraft}
+                    onChange={(e) => setReceiptPhoneDraft(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                ) : (
+                  <div className="flex items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium dark:border-slate-800 dark:bg-slate-950">
+                    Mobile: {receiptSale.customer_phone_e164}
+                  </div>
+                )}
+                <Input
+                  type="email"
+                  placeholder="Customer email for receipt (optional)"
+                  value={receiptEmailDraft}
+                  onChange={(e) => setReceiptEmailDraft(e.target.value)}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <textarea
+                rows={2}
+                maxLength={400}
+                value={receiptNoteDraft}
+                onChange={(e) => setReceiptNoteDraft(e.target.value)}
+                placeholder="Write a custom welcoming message or special next-visit offer to include on SMS, WhatsApp & Email..."
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  disabled={
+                    sendingReceiptId === receiptSale.id ||
+                    (!receiptSale.customer_phone_e164 &&
+                      !receiptPhoneDraft.trim() &&
+                      !receiptEmailDraft.trim())
+                  }
+                  onClick={() =>
+                    void handleSendReceipt(
+                      receiptSale,
+                      receiptEmailDraft.trim()
+                        ? ["sms", "whatsapp", "email"]
+                        : ["sms", "whatsapp"],
+                      receiptPhoneDraft || undefined,
+                      receiptEmailDraft || undefined,
+                      receiptNoteDraft
+                    )
+                  }
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {sendingReceiptId === receiptSale.id
+                    ? "Sending..."
+                    : "Send SMS + WhatsApp + Email"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={
+                    sendingReceiptId === receiptSale.id ||
+                    (!receiptSale.customer_phone_e164 && !receiptPhoneDraft.trim())
+                  }
+                  onClick={() =>
+                    void handleSendReceipt(
+                      receiptSale,
+                      ["sms"],
+                      receiptPhoneDraft || undefined,
+                      undefined,
+                      receiptNoteDraft
+                    )
+                  }
+                >
+                  <Smartphone className="h-3.5 w-3.5" />
+                  SMS Only
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={
+                    sendingReceiptId === receiptSale.id ||
+                    !receiptEmailDraft.trim()
+                  }
+                  onClick={() =>
+                    void handleSendReceipt(
+                      receiptSale,
+                      ["email"],
+                      undefined,
+                      receiptEmailDraft,
+                      receiptNoteDraft
+                    )
+                  }
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  Email Only
+                </Button>
+                {(receiptSale.customer_phone_e164 || receiptPhoneDraft.trim()) && (
+                  <a
+                    href={`https://wa.me/${(receiptSale.customer_phone_e164 || receiptPhoneDraft).replace(/\D/g, "")}?text=${encodeURIComponent(
+                      `Thank you for shopping at ${businessName}!\nBill: ${receiptSale.bill_number}\nTotal Paid: ${formatInr(receiptSale.total_amount)} (${receiptSale.payment_method.toUpperCase()})${receiptSale.discount_amount > 0 ? `\nYou Saved: ${formatInr(receiptSale.discount_amount)}` : ""}${receiptNoteDraft.trim() ? `\n\n${receiptNoteDraft.trim()}` : ""}${receiptSale.receipt_url ? `\nView Receipt: ${receiptSale.receipt_url}` : ""}`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    WhatsApp App
+                  </a>
+                )}
+              </div>
+            </div>
+
             {receiptSale.receipt_delivery_note && (
-              <p className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-300">
+              <p className="no-print rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
                 Receipt Status: {receiptSale.receipt_delivery_note}
               </p>
             )}
             {(receiptSale.customer_name || receiptSale.customer_phone_e164) && (
-              <p className="text-slate-600 dark:text-slate-300">
-                Customer: {receiptSale.customer_name || "Walk-in"}{" "}
-                {receiptSale.customer_phone_e164
-                  ? `(${receiptSale.customer_phone_e164})`
-                  : ""}
-              </p>
+              <div className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800">
+                <p className="text-slate-700 dark:text-slate-200">
+                  <span className="font-semibold">Billed To:</span>{" "}
+                  {receiptSale.customer_name || "Valued Customer"}{" "}
+                  {receiptSale.customer_phone_e164
+                    ? `(${receiptSale.customer_phone_e164})`
+                    : ""}
+                </p>
+                <p className="font-semibold uppercase text-slate-600 dark:text-slate-300">
+                  Paid via {receiptSale.payment_method}
+                </p>
+              </div>
             )}
-            <div className="space-y-1">
-              {receiptSale.sale_items.map((it) => (
-                <div key={it.id} className="flex justify-between">
-                  <span>
-                    {it.item_name} × {it.quantity} {it.unit} (@ ₹{it.unit_price})
-                  </span>
-                  <span className="font-medium">{formatInr(it.line_total)}</span>
-                </div>
-              ))}
+            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-100/80 text-[10px] uppercase text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                  <tr>
+                    <th className="px-2.5 py-2">Item</th>
+                    <th className="px-2 py-2 text-center">Qty</th>
+                    <th className="px-2 py-2 text-right">Rate</th>
+                    <th className="px-2.5 py-2 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {receiptSale.sale_items.map((it) => (
+                    <tr key={it.id}>
+                      <td className="px-2.5 py-2 font-medium">
+                        {it.item_name}{" "}
+                        <span className="text-[10px] text-slate-500">
+                          ({it.unit})
+                        </span>
+                      </td>
+                      <td className="px-2 py-2 text-center">{it.quantity}</td>
+                      <td className="px-2 py-2 text-right">
+                        {formatInr(it.unit_price)}
+                      </td>
+                      <td className="px-2.5 py-2 text-right font-semibold">
+                        {formatInr(it.line_total)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
             <div className="space-y-1 border-t border-slate-200 pt-2 dark:border-slate-800">
               <div className="flex justify-between">
@@ -947,8 +1084,8 @@ export function PosPanel({
                 <span>{formatInr(receiptSale.subtotal_amount)}</span>
               </div>
               {receiptSale.discount_amount > 0 && (
-                <div className="flex justify-between text-emerald-600">
-                  <span>Discount</span>
+                <div className="flex justify-between font-semibold text-emerald-600">
+                  <span>Your Savings / Discount</span>
                   <span>-{formatInr(receiptSale.discount_amount)}</span>
                 </div>
               )}
@@ -958,11 +1095,20 @@ export function PosPanel({
                   <span>{formatInr(receiptSale.tax_amount)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-sm font-bold">
-                <span>Total Paid ({receiptSale.payment_method.toUpperCase()})</span>
+              <div className="flex justify-between text-base font-extrabold">
+                <span>Grand Total ({receiptSale.payment_method.toUpperCase()})</span>
                 <span>{formatInr(receiptSale.total_amount)}</span>
               </div>
             </div>
+            {receiptNoteDraft.trim() && (
+              <div className="rounded-lg border border-orange-300/70 bg-orange-50/70 px-3 py-2 text-xs text-orange-950 dark:border-yellow-400/40 dark:bg-yellow-400/10 dark:text-yellow-100">
+                <strong>Note from {businessName}:</strong>{" "}
+                {receiptNoteDraft.trim()}
+              </div>
+            )}
+            <p className="border-t border-dashed border-slate-300 pt-2 text-center text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300">
+              Thank you for choosing {businessName}! Powered by LocalLoop
+            </p>
 
             {receiptSale.payment_method === "upi" &&
               (ownerQrImage || upiId.trim()) && (
@@ -1014,7 +1160,7 @@ export function PosPanel({
       )}
 
       {/* POS Workspace */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="no-print grid gap-6 lg:grid-cols-12">
         {/* Left: Product Picker + Quick Service */}
         <div className="space-y-4 lg:col-span-7">
           <Card>
@@ -1210,6 +1356,19 @@ export function PosPanel({
                       Find
                     </Button>
                   </div>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <Input
+                    type="email"
+                    placeholder="Customer email (optional)"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                  />
+                  <Input
+                    placeholder="Custom receipt greeting / offer note (optional)"
+                    value={customReceiptMessage}
+                    onChange={(e) => setCustomReceiptMessage(e.target.value)}
+                  />
                 </div>
                 {customerLookupNote && (
                   <p className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400">

@@ -10,7 +10,10 @@ import {
   verifyMsg91EmailOtp,
   verifyMsg91SmsOtp,
 } from "@/lib/messaging/msg91";
-import { verifyPhoneSimOtp } from "@/lib/messaging/phone-sim-otp";
+import {
+  verifyEmailOnlyOtp,
+  verifyPhoneSimOtp,
+} from "@/lib/messaging/phone-sim-otp";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { registerSchema } from "@/lib/validators/auth";
 
@@ -176,42 +179,72 @@ export async function POST(request: Request) {
     userId = authCreated.user.id;
     createdFreshAuthUser = true;
   } else {
-    const { data: verifiedAuth, error: otpErr } = await supabase.auth.verifyOtp({
-      email: data.email,
-      token: data.otp,
-      type: "email",
-    });
+    const customEmailVerify =
+      data.otp.length === 6
+        ? await verifyEmailOnlyOtp({
+            purpose: "register",
+            email: data.email,
+            otp: data.otp,
+          })
+        : { ok: false, message: "" };
 
-    if (otpErr || !verifiedAuth.user) {
-      return NextResponse.json(
-        {
-          error:
-            otpErr?.message ||
-            "Invalid or expired 6-digit verification code. Click Send OTP again.",
-        },
-        { status: 400 }
-      );
-    }
-
-    userId = verifiedAuth.user.id;
-
-    const { error: updateAuthErr } = await admin.auth.admin.updateUserById(
-      userId,
-      {
-        password: data.password,
-        email_confirm: true,
-        user_metadata: {
-          full_name: data.fullName,
-          phone_e164: data.phone,
-        },
+    if (customEmailVerify.ok) {
+      const { data: authCreated, error: createErr } =
+        await admin.auth.admin.createUser({
+          email: data.email,
+          password: data.password,
+          email_confirm: true,
+          user_metadata: {
+            full_name: data.fullName,
+            phone_e164: data.phone,
+          },
+        });
+      if (createErr || !authCreated.user) {
+        return NextResponse.json(
+          { error: createErr?.message ?? "Could not create account after Email OTP." },
+          { status: createErr?.message?.toLowerCase().includes("already") ? 409 : 400 }
+        );
       }
-    );
+      userId = authCreated.user.id;
+      createdFreshAuthUser = true;
+    } else {
+      const { data: verifiedAuth, error: otpErr } = await supabase.auth.verifyOtp({
+        email: data.email,
+        token: data.otp,
+        type: "email",
+      });
 
-    if (updateAuthErr) {
-      return NextResponse.json(
-        { error: updateAuthErr.message || "Could not finalize user credentials." },
-        { status: 400 }
+      if (otpErr || !verifiedAuth.user) {
+        return NextResponse.json(
+          {
+            error:
+              otpErr?.message ||
+              "Invalid or expired 6-digit verification code. Click Send OTP again.",
+          },
+          { status: 400 }
+        );
+      }
+
+      userId = verifiedAuth.user.id;
+
+      const { error: updateAuthErr } = await admin.auth.admin.updateUserById(
+        userId,
+        {
+          password: data.password,
+          email_confirm: true,
+          user_metadata: {
+            full_name: data.fullName,
+            phone_e164: data.phone,
+          },
+        }
       );
+
+      if (updateAuthErr) {
+        return NextResponse.json(
+          { error: updateAuthErr.message || "Could not finalize user credentials." },
+          { status: 400 }
+        );
+      }
     }
   }
 

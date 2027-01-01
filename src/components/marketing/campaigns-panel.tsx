@@ -462,11 +462,14 @@ export function CampaignsPanel() {
                     onChange={(e) => setChannel(e.target.value)}
                     className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
                   >
+                    <option value="all">
+                      All Channels (WhatsApp + SMS + Email + Screen Popup)
+                    </option>
                     <option value="in_app">
-                      LocalLoop Customer Inbox (Live)
+                      LocalLoop Customer Inbox & Screen Popup (Live)
                     </option>
                     <option value="whatsapp">
-                      WhatsApp Business + Customer Inbox
+                      WhatsApp + Customer Inbox
                     </option>
                     <option value="sms">SMS + Customer Inbox</option>
                     <option value="email">Email + Customer Inbox</option>

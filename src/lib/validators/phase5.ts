@@ -38,6 +38,14 @@ export const createSaleSchema = z.object({
   branchId: z.string().uuid().nullable().optional(),
   customerName: z.string().trim().max(100).optional().default(""),
   customerPhone: optionalCustomerPhone,
+  customerEmail: z
+    .string()
+    .trim()
+    .optional()
+    .default("")
+    .refine((val) => !val || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val), {
+      message: "Enter a valid customer email address.",
+    }),
   paymentMethod: z.enum(["cash", "upi", "card", "bank_transfer", "other"]),
   referenceNo: z.string().trim().max(80).optional().default(""),
   billDiscount: z.coerce.number().min(0).default(0),
@@ -45,6 +53,7 @@ export const createSaleSchema = z.object({
   redeemRewardId: z.string().uuid().optional().nullable(),
   taxRatePercent: z.coerce.number().min(0).max(50).default(0),
   sendReceiptNotification: z.boolean().optional().default(true),
+  customReceiptMessage: z.string().trim().max(400).optional().default(""),
   notes: z.string().trim().max(250).optional().default(""),
   items: z
     .array(z.discriminatedUnion("itemType", [saleProductLineSchema, saleServiceLineSchema]))

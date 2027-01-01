@@ -314,6 +314,70 @@ export async function POST(request: Request) {
     });
     deliveryStatus = emailResult.dispatched ? "delivered" : "simulated_external";
     providerNote = emailResult.statusNote;
+  } else if (d.channel === "all") {
+    const smsRecipients = renderedRecipients
+      .filter(({ recipient }) => recipient.sms_consent)
+      .map(({ recipient, rendered }) => ({
+        full_name: recipient.full_name,
+        phone_e164: recipient.phone_e164,
+        email: recipient.email,
+        renderedMessage: rendered,
+      }));
+    const waRecipients = renderedRecipients
+      .filter(({ recipient }) => recipient.whatsapp_consent)
+      .map(({ recipient, rendered }) => ({
+        full_name: recipient.full_name,
+        phone_e164: recipient.phone_e164,
+        email: recipient.email,
+        renderedMessage: rendered,
+      }));
+    const emailRecipients = renderedRecipients
+      .filter(({ recipient }) => recipient.email_consent && recipient.email?.includes("@"))
+      .map(({ recipient, rendered }) => ({
+        full_name: recipient.full_name,
+        phone_e164: recipient.phone_e164,
+        email: recipient.email,
+        renderedMessage: rendered,
+      }));
+
+    const [smsResult, waResult, emailResult] = await Promise.all([
+      smsRecipients.length > 0
+        ? dispatchMsg91SmsCampaign({
+            recipients: smsRecipients,
+            businessName: auth.businessName,
+            title: d.title,
+            couponCode: resolvedCouponCode,
+          })
+        : Promise.resolve({ dispatched: false, statusNote: "No SMS recipients" }),
+      waRecipients.length > 0
+        ? dispatchMsg91WhatsAppCampaign({
+            businessId: auth.businessId,
+            recipients: waRecipients,
+            businessName: auth.businessName,
+            title: d.title,
+            couponCode: resolvedCouponCode,
+          })
+        : Promise.resolve({ dispatched: false, statusNote: "No WhatsApp recipients" }),
+      emailRecipients.length > 0
+        ? dispatchMsg91EmailCampaign({
+            recipients: emailRecipients,
+            businessName: auth.businessName,
+            title: d.title,
+            couponCode: resolvedCouponCode,
+          })
+        : Promise.resolve({ dispatched: false, statusNote: "No Email recipients" }),
+    ]);
+
+    deliveryStatus =
+      smsResult.dispatched || waResult.dispatched || emailResult.dispatched
+        ? "delivered"
+        : "simulated_external";
+    providerNote = [
+      "App Screen Popup Sent",
+      `WA: ${waResult.statusNote}`,
+      `SMS: ${smsResult.statusNote}`,
+      `Email: ${emailResult.statusNote}`,
+    ].join(" · ");
   }
 
   const notifType = mapCampaignNotificationType(d.campaignType);

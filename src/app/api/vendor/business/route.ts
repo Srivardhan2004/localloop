@@ -101,7 +101,12 @@ export async function PATCH(request: Request) {
   if (typeof data.loyaltyEnabled === "boolean") {
     settingsPatch.loyalty_enabled = data.loyaltyEnabled;
   }
-  if (data.enabledModules || data.upiId !== undefined || data.upiQrImage !== undefined) {
+  if (
+    data.enabledModules ||
+    data.upiId !== undefined ||
+    data.upiQrImage !== undefined ||
+    data.customReceiptNote !== undefined
+  ) {
     const existingModules =
       (business.settings?.enabled_modules as Record<string, unknown>) ?? {};
     const nextModules: Record<string, unknown> = {
@@ -122,6 +127,16 @@ export async function PATCH(request: Request) {
       delete nextModules.upi_qr_image;
     } else if (business.settings?.upi_qr_image) {
       nextModules.upi_qr_image = business.settings.upi_qr_image;
+    }
+
+    if (data.customReceiptNote !== undefined) {
+      if (data.customReceiptNote.trim()) {
+        nextModules.custom_receipt_note = data.customReceiptNote.trim();
+      } else {
+        delete nextModules.custom_receipt_note;
+      }
+    } else if (typeof existingModules.custom_receipt_note === "string") {
+      nextModules.custom_receipt_note = existingModules.custom_receipt_note;
     }
     settingsPatch.enabled_modules = nextModules;
   }

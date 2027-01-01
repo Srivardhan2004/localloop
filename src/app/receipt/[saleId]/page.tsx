@@ -1,232 +1,372 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import {
   CheckCircle2,
-  QrCode,
-  Receipt,
-  ShieldAlert,
+  HeartHandshake,
+  MapPin,
+  Phone,
+  ShieldCheck,
+  Sparkles,
   Store,
 } from "lucide-react";
 import { PrintReceiptButton } from "@/components/sales/print-receipt-button";
+import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { verifyReceiptToken } from "@/lib/sales/receipt-token";
+import { Card, CardContent } from "@/components/ui/card";
+import { QrCodeImage } from "@/components/customer/qr-card-svg";
+import { buildUpiPaymentUri } from "@/lib/sales/upi";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-export const instant = false;
-
 function formatInr(amount: number): string {
-  return `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  return `₹${Number(amount || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
-export default async function DigitalReceiptPage({
+export default function DigitalReceiptPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ saleId: string }>;
-  searchParams: Promise<{ t?: string }>;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-2xl px-4 py-12 text-center text-sm text-slate-500">
+          Loading digital invoice...
+        </div>
+      }
+    >
+      <DigitalReceiptContent params={params} />
+    </Suspense>
+  );
+}
+
+async function DigitalReceiptContent({
+  params,
+}: {
+  params: Promise<{ saleId: string }>;
 }) {
   const { saleId } = await params;
-  const { t } = await searchParams;
-  const token = t ?? "";
-
-  if (!verifyReceiptToken(saleId, token)) {
-    return (
-      <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col items-center justify-center px-4 py-12">
-        <Card className="w-full border-rose-500/35">
-          <CardHeader className="flex items-center gap-3">
-            <ShieldAlert className="h-6 w-6 text-rose-400" />
-            <div>
-              <h1 className="text-lg font-bold text-white">
-                Invalid or Expired Receipt Link
-              </h1>
-              <p className="text-xs text-[#c9b8df]">
-                Verify the full receipt link from your SMS, WhatsApp, or Customer
-                Dashboard.
-              </p>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <Link href="/customer">
-              <Button className="w-full">Open LocalLoop Customer Portal</Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </main>
-    );
-  }
-
   const admin = createAdminClient();
-  const { data: sale } = await admin
+
+  const { data: sale, error: saleErr } = await admin
     .from("sales")
     .select(
-      "id, bill_number, customer_name, customer_phone_e164, subtotal_amount, discount_amount, tax_amount, total_amount, payment_method, payment_status, notes, sold_at, businesses(name, city, address, phone_e164, business_categories(name)), sale_items(id, item_type, item_name, unit, quantity, unit_price, line_total)"
+      `
+      id,
+      business_id,
+      bill_number,
+      customer_name,
+      customer_phone_e164,
+      subtotal_amount,
+      discount_amount,
+      tax_amount,
+      total_amount,
+      payment_method,
+      payment_status,
+      sold_at,
+      notes,
+      sale_items (
+        id,
+        item_type,
+        item_name,
+        unit,
+        quantity,
+        unit_price,
+        line_total
+      )
+    `
     )
     .eq("id", saleId)
     .maybeSingle();
 
-  if (!sale) {
-    return (
-      <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col items-center justify-center px-4 py-12">
-        <Card className="w-full">
-          <CardHeader>
-            <h1 className="text-lg font-bold text-white">Receipt Not Found</h1>
-          </CardHeader>
-          <CardContent>
-            <Link href="/customer">
-              <Button className="w-full">Open LocalLoop Customer Portal</Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </main>
-    );
+  if (saleErr || !sale) {
+    notFound();
   }
 
-  const biz = Array.isArray(sale.businesses)
-    ? sale.businesses[0]
-    : sale.businesses;
-  const category = biz?.business_categories
-    ? Array.isArray(biz.business_categories)
-      ? biz.business_categories[0]
-      : biz.business_categories
-    : null;
+  const [{ data: business }, { data: settings }] = await Promise.all([
+    admin
+      .from("businesses")
+      .select("id, name, phone_e164, email, address, city, state, pincode")
+      .eq("id", sale.business_id)
+      .maybeSingle(),
+    admin
+      .from("business_settings")
+      .select("enabled_modules")
+      .eq("business_id", sale.business_id)
+      .maybeSingle(),
+  ]);
+
+  const modules =
+    (settings?.enabled_modules as Record<string, unknown> | null) ?? {};
+  const upiId = typeof modules.upi_id === "string" ? modules.upi_id : "";
+  const customQrImage =
+    typeof modules.upi_qr_image === "string" ? modules.upi_qr_image : "";
+  const defaultCustomNote =
+    typeof modules.custom_receipt_note === "string"
+      ? modules.custom_receipt_note
+      : "";
+
+  const businessName = business?.name ?? "LocalLoop Store";
   const items = Array.isArray(sale.sale_items) ? sale.sale_items : [];
-  const subtotal = Number(sale.subtotal_amount) || 0;
-  const discount = Number(sale.discount_amount) || 0;
-  const tax = Number(sale.tax_amount) || 0;
-  const total = Number(sale.total_amount) || 0;
+  const fullAddress = [
+    business?.address,
+    business?.city,
+    business?.state,
+    business?.pincode,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const soldDateLabel = new Date(sale.sold_at).toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
+  const subtotal = Number(sale.subtotal_amount ?? 0);
+  const discount = Number(sale.discount_amount ?? 0);
+  const tax = Number(sale.tax_amount ?? 0);
+  const grandTotal = Number(sale.total_amount ?? 0);
+  const customGreeting =
+    (typeof sale.notes === "string" && sale.notes.trim()) || defaultCustomNote;
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col justify-center px-4 py-10">
-      <div className="mb-4 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#8e11ba] via-[#e11d74] to-[#ff5447] text-white shadow-md shadow-pink-600/30">
+    <div className="min-h-screen px-4 py-8">
+      <div className="mx-auto max-w-2xl space-y-4">
+        {/* Top Action Bar (hidden on print) */}
+        <div className="no-print flex flex-wrap items-center justify-between gap-3">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-blue-600 hover:underline dark:text-yellow-300"
+          >
             <Store className="h-4 w-4" />
+            LocalLoop Digital Invoice
+          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <ThemeSwitcher compact />
+            <PrintReceiptButton />
           </div>
-          <span className="font-extrabold tracking-tight text-white">
-            LocalLoop Digital Receipt
-          </span>
-        </Link>
-        <PrintReceiptButton />
-      </div>
+        </div>
 
-      <Card className="border-pink-500/35">
-        <CardHeader className="space-y-3 border-b border-pink-500/20">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h1 className="text-xl font-extrabold text-white">
-                {biz?.name ?? "LocalLoop Shop"}
-              </h1>
-              <p className="text-xs text-[#c9b8df]">
-                {category?.name ?? "Local Business"}
-                {biz?.city ? ` · ${biz.city}` : ""}
-              </p>
-              {biz?.address && (
-                <p className="text-[11px] text-[#b198d4]">{biz.address}</p>
-              )}
-              {biz?.phone_e164 && (
-                <p className="text-[11px] text-[#b198d4]">
-                  Contact: {biz.phone_e164}
+        {/* Printable Welcoming Invoice Sheet */}
+        <Card className="ll-print-receipt overflow-hidden border-2 border-slate-200 bg-white shadow-xl dark:border-purple-500/35 dark:bg-[#100b1a]">
+          {/* Welcoming Store Banner */}
+          <div className="border-b border-slate-200 bg-gradient-to-r from-blue-600/10 via-white to-orange-500/10 px-6 py-5 dark:border-purple-500/30 dark:from-purple-600/20 dark:via-[#100b1a] dark:to-yellow-400/15">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-blue-600 dark:text-yellow-400">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Thank You for Shopping With Us!
                 </p>
-              )}
-            </div>
-            <Badge variant={sale.payment_status === "paid" ? "success" : "warning"}>
-              <CheckCircle2 className="h-3 w-3" />
-              {sale.payment_status.toUpperCase()}
-            </Badge>
-          </div>
+                <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  {businessName}
+                </h1>
+                {fullAddress && (
+                  <p className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                    <MapPin className="h-3.5 w-3.5 shrink-0" />
+                    {fullAddress}
+                  </p>
+                )}
+                {business?.phone_e164 && (
+                  <p className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                    <Phone className="h-3.5 w-3.5 shrink-0" />
+                    {business.phone_e164}
+                  </p>
+                )}
+              </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pink-500/20 bg-[#120420] px-3 py-2 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-white">
-              <Receipt className="h-3.5 w-3.5 text-[#ff4da6]" />
-              <span>Bill #{sale.bill_number}</span>
-            </div>
-            <span className="text-[#b198d4]">
-              {new Date(sale.sold_at).toLocaleString("en-IN")}
-            </span>
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-4 pt-4 text-xs">
-          {(sale.customer_name || sale.customer_phone_e164) && (
-            <div className="rounded-xl border border-pink-500/15 bg-[#120420]/80 px-3 py-2 text-[#dfd2f2]">
-              Billed to:{" "}
-              <strong className="text-white">
-                {sale.customer_name || "Customer"}
-              </strong>{" "}
-              {sale.customer_phone_e164 ? `(${sale.customer_phone_e164})` : ""}
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#b198d4]">
-              Items Purchased
-            </p>
-            <div className="divide-y divide-pink-500/15 rounded-xl border border-pink-500/20 bg-[#120420]/70 px-3">
-              {items.map((it) => (
-                <div
-                  key={it.id}
-                  className="flex items-center justify-between gap-2 py-2.5"
+              <div className="text-left sm:text-right">
+                <Badge
+                  variant={
+                    sale.payment_status === "refunded" ? "warning" : "success"
+                  }
                 >
-                  <div>
-                    <p className="font-semibold text-white">{it.item_name}</p>
-                    <p className="text-[11px] text-[#b198d4]">
-                      {Number(it.quantity)} {it.unit} ×{" "}
-                      {formatInr(Number(it.unit_price))}
-                    </p>
-                  </div>
-                  <span className="font-bold text-white">
-                    {formatInr(Number(it.line_total))}
-                  </span>
+                  <CheckCircle2 className="mr-1 h-3 w-3" />
+                  {sale.payment_status === "refunded"
+                    ? "REFUNDED BILL"
+                    : "PAID & VERIFIED"}
+                </Badge>
+                <p className="mt-2 font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  Bill #{sale.bill_number}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-300">
+                  {soldDateLabel}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <CardContent className="space-y-5 p-6 text-sm">
+            {/* Customer & Payment Metadata */}
+            <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-purple-500/25 dark:bg-slate-900/50 sm:grid-cols-2">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Billed To
+                </p>
+                <p className="font-bold text-slate-900 dark:text-white">
+                  {sale.customer_name || "Valued Walk-In Customer"}
+                </p>
+                {sale.customer_phone_e164 && (
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Mobile: {sale.customer_phone_e164}
+                  </p>
+                )}
+              </div>
+              <div className="sm:text-right">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Payment Details
+                </p>
+                <p className="font-bold text-slate-900 dark:text-white">
+                  Method: {String(sale.payment_method || "cash").toUpperCase()}
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Items Purchased: {items.length} line(s)
+                </p>
+              </div>
+            </div>
+
+            {/* Complete Itemized Invoice Table */}
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-purple-500/25">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead className="border-b border-slate-200 bg-slate-100/80 text-[11px] uppercase tracking-wider text-slate-600 dark:border-purple-500/25 dark:bg-slate-900 dark:text-slate-300">
+                  <tr>
+                    <th className="px-3.5 py-2.5">Item / Service</th>
+                    <th className="px-2.5 py-2.5 text-center">Qty</th>
+                    <th className="px-2.5 py-2.5 text-right">Rate</th>
+                    <th className="px-3.5 py-2.5 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-purple-500/20">
+                  {items.map((it) => (
+                    <tr key={it.id}>
+                      <td className="px-3.5 py-2.5">
+                        <p className="font-semibold text-slate-900 dark:text-white">
+                          {it.item_name}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {it.item_type === "service" ? "Service" : "Product"} ·{" "}
+                          {it.unit}
+                        </p>
+                      </td>
+                      <td className="px-2.5 py-2.5 text-center font-medium">
+                        {Number(it.quantity)}
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right text-slate-600 dark:text-slate-300">
+                        {formatInr(Number(it.unit_price))}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-bold text-slate-900 dark:text-white">
+                        {formatInr(Number(it.line_total))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Totals Breakdown */}
+            <div className="ml-auto max-w-xs space-y-1.5 text-sm">
+              <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                <span>Subtotal</span>
+                <span>{formatInr(subtotal)}</span>
+              </div>
+              {discount > 0 && (
+                <div className="flex justify-between font-semibold text-emerald-600 dark:text-emerald-400">
+                  <span>Your Savings / Discount</span>
+                  <span>-{formatInr(discount)}</span>
                 </div>
-              ))}
+              )}
+              {tax > 0 && (
+                <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                  <span>Taxes / GST</span>
+                  <span>{formatInr(tax)}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-t-2 border-slate-200 pt-2 text-lg font-extrabold text-slate-900 dark:border-purple-500/35 dark:text-white">
+                <span>Grand Total</span>
+                <span>{formatInr(grandTotal)}</span>
+              </div>
             </div>
-          </div>
 
-          <div className="space-y-1.5 rounded-xl border border-pink-500/25 bg-[#120420] p-3.5">
-            <div className="flex justify-between text-[#c9b8df]">
-              <span>Subtotal</span>
-              <span>{formatInr(subtotal)}</span>
-            </div>
+            {/* Savings Celebration Pill */}
             {discount > 0 && (
-              <div className="flex justify-between text-emerald-300">
-                <span>Discount / Savings</span>
-                <span>-{formatInr(discount)}</span>
+              <div className="rounded-xl border border-emerald-300/70 bg-emerald-50/90 px-4 py-2.5 text-center text-xs font-bold text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-200">
+                You saved {formatInr(discount)} on this visit with {businessName}!
               </div>
             )}
-            {tax > 0 && (
-              <div className="flex justify-between text-[#c9b8df]">
-                <span>Tax</span>
-                <span>{formatInr(tax)}</span>
+
+            {/* Shop Owner's Custom Welcoming Note / Special Offer */}
+            {customGreeting && (
+              <div className="rounded-xl border border-orange-300/80 bg-orange-50/80 px-4 py-3 text-xs text-orange-950 dark:border-yellow-400/45 dark:bg-yellow-400/10 dark:text-yellow-100">
+                <p className="font-bold uppercase tracking-wider text-orange-700 dark:text-yellow-300">
+                  Message from {businessName}
+                </p>
+                <p className="mt-1 whitespace-pre-wrap leading-relaxed">
+                  {customGreeting}
+                </p>
               </div>
             )}
-            <div className="flex justify-between border-t border-pink-500/20 pt-2 text-base font-extrabold text-white">
-              <span>Total Paid ({sale.payment_method.toUpperCase()})</span>
-              <span>{formatInr(total)}</span>
+
+            {/* UPI Payment QR if applicable */}
+            {sale.payment_method === "upi" && (customQrImage || upiId) && (
+              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 dark:border-purple-500/35 dark:bg-purple-950/30">
+                {customQrImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={customQrImage}
+                    alt={`${businessName} UPI QR`}
+                    className="h-24 w-24 rounded-lg border border-slate-200 bg-white object-contain p-1"
+                  />
+                ) : (
+                  <QrCodeImage
+                    value={buildUpiPaymentUri({
+                      upiId,
+                      businessName,
+                      amount: grandTotal,
+                      note: sale.bill_number,
+                    })}
+                    size={96}
+                  />
+                )}
+                <div className="text-xs">
+                  <p className="font-bold text-slate-900 dark:text-white">
+                    Pay / Verify via Shop UPI
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    Scan with any UPI app for {formatInr(grandTotal)}
+                  </p>
+                  {upiId && (
+                    <p className="mt-0.5 font-mono text-[11px] text-blue-700 dark:text-yellow-300">
+                      UPI ID: {upiId}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Welcoming Footer */}
+            <div className="border-t border-dashed border-slate-300 pt-4 text-center text-xs text-slate-600 dark:border-purple-500/30 dark:text-slate-300">
+              <p className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-white">
+                <HeartHandshake className="h-4 w-4 text-orange-500 dark:text-yellow-400" />
+                We truly appreciate your business — Visit us again soon!
+              </p>
+              <p className="mt-1 flex items-center justify-center gap-1 text-[11px] text-slate-500">
+                <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-purple-400" />
+                Digital Loyalty & Verified Billing powered by LocalLoop
+              </p>
+              <div className="no-print mt-3 flex flex-wrap justify-center gap-3">
+                <Link
+                  href="/customer"
+                  className="text-xs font-semibold text-blue-600 hover:underline dark:text-yellow-300"
+                >
+                  Open My Loyalty Rewards & Offers →
+                </Link>
+              </div>
             </div>
-          </div>
-
-          {sale.notes && (
-            <p className="text-[11px] text-[#b198d4]">Note: {sale.notes}</p>
-          )}
-
-          <div className="space-y-2 rounded-2xl border border-pink-500/25 bg-gradient-to-r from-[#220a3c] to-[#19082d] p-4 text-center">
-            <p className="font-bold text-white">
-              Track Rewards, Coupons &amp; All Shop Receipts in One Place
-            </p>
-            <p className="text-[11px] text-[#c9b8df]">
-              Sign in with your mobile number on LocalLoop to unlock your loyalty
-              QR and savings.
-            </p>
-            <Link href="/customer" className="block pt-1">
-              <Button size="sm" className="w-full">
-                <QrCode className="h-3.5 w-3.5" />
-                Open My Loyalty &amp; Bills
-              </Button>
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
-    </main>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
   );
 }

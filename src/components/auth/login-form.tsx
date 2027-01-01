@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 interface LoginFormProps {
   nextPath?: string | null;
@@ -24,7 +25,8 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
 
-  const [otpPhone, setOtpPhone] = useState("");
+  const [otpIdentifier, setOtpIdentifier] = useState("");
+  const [otpChannel, setOtpChannel] = useState<"all" | "sms" | "email">("all");
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
 
@@ -56,11 +58,11 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
       };
 
       if (!res.ok) {
-        setError(payload.error ?? "Unable to sign in.");
+        setError(payload.error ?? "Sign-in failed. Check your credentials.");
         return;
       }
 
-      router.push(safeNext ?? payload.redirectTo ?? "/");
+      router.push(safeNext ?? payload.redirectTo ?? "/portal");
       router.refresh();
     } catch {
       setError("Network error while signing in. Please try again.");
@@ -78,7 +80,11 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
       const res = await fetch("/api/auth/login-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "send", phone: otpPhone }),
+        body: JSON.stringify({
+          action: "send",
+          identifier: otpIdentifier,
+          channel: otpChannel,
+        }),
       });
       const payload = (await res.json()) as {
         error?: string;
@@ -89,7 +95,10 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
         return;
       }
       setOtpSent(true);
-      setNotice(payload.message ?? "6-digit OTP generated for your mobile.");
+      setNotice(
+        payload.message ??
+          "Verification OTP dispatched via SMS, WhatsApp & Email."
+      );
     } catch {
       setError("Network error requesting login OTP.");
     } finally {
@@ -109,7 +118,7 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "verify",
-          phone: otpPhone,
+          identifier: otpIdentifier,
           otp: otpCode,
         }),
       });
@@ -158,7 +167,7 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
           }}
         >
           <Smartphone className="h-3.5 w-3.5" />
-          SMS / WhatsApp OTP
+          SMS / WA / Email OTP
         </Button>
       </div>
 
@@ -217,9 +226,8 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
                 Forgot password?
               </Link>
             </div>
-            <Input
+            <PasswordInput
               id="password"
-              type="password"
               autoComplete="current-password"
               placeholder="Minimum 8 characters"
               value={password}
@@ -246,43 +254,64 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
         <form onSubmit={handleVerifyLoginOtp} className="space-y-4">
           <div className="space-y-1.5">
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              10-Digit Mobile Number
+              Email Address or 10-Digit Mobile
             </label>
             <div className="flex gap-2">
               <Input
-                type="tel"
-                placeholder="e.g. 8919655002"
-                value={otpPhone}
-                onChange={(e) => setOtpPhone(e.target.value)}
+                type="text"
+                placeholder="owner@shop.in or 8919655002"
+                value={otpIdentifier}
+                onChange={(e) => setOtpIdentifier(e.target.value)}
                 required
               />
               <Button
                 type="button"
                 variant="outline"
-                disabled={loading || !otpPhone.trim()}
+                disabled={loading || !otpIdentifier.trim()}
                 onClick={() => void handleSendLoginOtp()}
               >
                 {otpSent ? "Resend" : "Send OTP"}
               </Button>
             </div>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {[
+                { key: "all", label: "SMS + WhatsApp + Email" },
+                { key: "sms", label: "SMS & WhatsApp" },
+                { key: "email", label: "Email OTP" },
+              ].map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() =>
+                    setOtpChannel(opt.key as "all" | "sms" | "email")
+                  }
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    otpChannel === opt.key
+                      ? "border-blue-500 bg-blue-600 text-white dark:border-yellow-400 dark:bg-yellow-400 dark:text-slate-950"
+                      : "border-slate-200 bg-slate-50 text-slate-600 dark:border-purple-500/30 dark:bg-slate-900 dark:text-slate-300"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
             <p className="text-[11px] text-slate-500">
-              Automatically sends a 6-digit OTP via SMS &amp; WhatsApp directly
-              to your mobile number.
+              Receives your 6–8 digit code across SMS, WhatsApp, and Email.
             </p>
           </div>
 
           <div className="space-y-1.5">
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              6-Digit Verification Code
+              Verification Code (6–8 digits)
             </label>
             <Input
               type="text"
               inputMode="numeric"
-              maxLength={6}
-              placeholder="Enter 6-digit OTP"
+              maxLength={8}
+              placeholder="Enter 6–8 digit OTP"
               value={otpCode}
               onChange={(e) =>
-                setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 8))
               }
               required
             />
@@ -297,7 +326,7 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
             ) : (
               <>
                 <Smartphone className="h-4 w-4" />
-                Verify Mobile OTP &amp; Sign In
+                Verify OTP &amp; Sign In
               </>
             )}
           </Button>

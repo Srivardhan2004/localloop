@@ -8,6 +8,8 @@ import {
 } from "@/lib/messaging/msg91";
 import {
   sendAutomatedPhoneOtp,
+  sendEmailOnlyOtp,
+  verifyEmailOnlyOtp,
   verifyPhoneSimOtp,
 } from "@/lib/messaging/phone-sim-otp";
 import { resolvePublicOrigin } from "@/lib/sales/receipt-token";
@@ -164,6 +166,7 @@ export async function POST(request: Request) {
       const autoRes = await sendAutomatedPhoneOtp({
         purpose: "reset",
         phoneE164: resolved.phoneE164,
+        email: resolved.email,
       });
       if (!autoRes.ok) {
         return NextResponse.json({ error: autoRes.message }, { status: 503 });
@@ -190,6 +193,19 @@ export async function POST(request: Request) {
         channel: "email",
         maskedDestination: maskEmail(resolved.email),
         message: `6-digit Email OTP sent to ${maskEmail(resolved.email)} via MSG91.`,
+      });
+    }
+
+    const customEmailOtp = await sendEmailOnlyOtp({
+      purpose: "reset",
+      email: resolved.email,
+    });
+    if (customEmailOtp.ok) {
+      return NextResponse.json({
+        ok: true,
+        channel: "email",
+        maskedDestination: maskEmail(resolved.email),
+        message: `6-digit Email OTP sent to ${maskEmail(resolved.email)}. Enter the code below to reset your password.`,
       });
     }
 
@@ -326,20 +342,30 @@ export async function POST(request: Request) {
         );
       }
     } else {
-      const { data: otpData, error: verifyErr } = await supabase.auth.verifyOtp({
-        email: resolved.email,
-        token: parsed.data.otp,
-        type: "email",
-      });
-      if (verifyErr || !otpData.user) {
-        return NextResponse.json(
-          {
-            error:
-              verifyErr?.message ||
-              "Invalid or expired verification code.",
-          },
-          { status: 400 }
-        );
+      const customVerify =
+        parsed.data.otp.length === 6
+          ? await verifyEmailOnlyOtp({
+              purpose: "reset",
+              email: resolved.email,
+              otp: parsed.data.otp,
+            })
+          : { ok: false, message: "" };
+      if (!customVerify.ok) {
+        const { data: otpData, error: verifyErr } = await supabase.auth.verifyOtp({
+          email: resolved.email,
+          token: parsed.data.otp,
+          type: "email",
+        });
+        if (verifyErr || !otpData.user) {
+          return NextResponse.json(
+            {
+              error:
+                verifyErr?.message ||
+                "Invalid or expired verification code.",
+            },
+            { status: 400 }
+          );
+        }
       }
     }
 

@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import { EXCLUSIVE_SUPER_ADMIN_PHONE } from "@/lib/auth/super-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  escapeHtml,
+  getEmailGatewayStatus,
+  sendTransactionalEmail,
+} from "./email";
 import { toMsg91Mobile } from "./msg91-helpers";
 import {
   buildPhoneSimOtpText,
@@ -858,9 +863,19 @@ export async function listAutomatedOtpLogs(): Promise<
  * Generates 1 cryptographically random 6-digit OTP, stores its HMAC-SHA256
  * hash in Supabase, and immediately fires BOTH SMS + WhatsApp in parallel.
  */
+export interface AutomatedOtpChannelResult {
+  smsSent: boolean;
+  whatsappSent: boolean;
+  emailSent?: boolean;
+  smsNote: string;
+  whatsappNote: string;
+  emailNote?: string;
+}
+
 export async function sendAutomatedPhoneOtp(params: {
   purpose: SimOtpPurpose;
   phoneE164: string;
+  email?: string;
 }): Promise<{
   ok: boolean;
   channels: AutomatedOtpChannelResult;
@@ -889,6 +904,7 @@ export async function sendAutomatedPhoneOtp(params: {
       channels: {
         smsSent: false,
         whatsappSent: false,
+        emailSent: false,
         smsNote: "Storage failure",
         whatsappNote: "Skipped",
       },
@@ -914,17 +930,35 @@ export async function sendAutomatedPhoneOtp(params: {
     messageText,
   });
 
-  const [smsRes, waRes] = await Promise.all([smsPromise, whatsappPromise]);
+  const cleanEmail = params.email?.trim().toLowerCase() ?? "";
+  const emailPromise =
+    cleanEmail && cleanEmail.includes("@") && getEmailGatewayStatus().anyEmailConfigured
+      ? sendTransactionalEmail({
+          to: cleanEmail,
+          subject: `Your LocalLoop Verification Code: ${otp}`,
+          text: `${messageText}\n\nCode: ${otp} (valid 10 minutes)`,
+          html: `<div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;"><p style="font-size:11px;font-weight:700;text-transform:uppercase;color:#2563eb;margin:0 0 6px;">LocalLoop Verification</p><h2 style="margin:0 0 10px;">Your 6-Digit OTP</h2><p style="font-size:14px;color:#334155;">${escapeHtml(messageText)}</p><div style="margin:18px 0;padding:14px;border-radius:12px;background:#eff6ff;text-align:center;font-size:28px;font-weight:800;letter-spacing:6px;color:#1d4ed8;">${escapeHtml(otp)}</div><p style="font-size:12px;color:#64748b;">Valid for 10 minutes. Do not share this code with anyone.</p></div>`,
+        })
+      : Promise.resolve({ ok: false, provider: "none" as const, note: "" });
+
+  const [smsRes, waRes, emailRes] = await Promise.all([
+    smsPromise,
+    whatsappPromise,
+    emailPromise,
+  ]);
   const channels: AutomatedOtpChannelResult = {
     smsSent: smsRes.ok,
     whatsappSent: waRes.ok,
+    emailSent: emailRes.ok,
     smsNote: smsRes.note,
     whatsappNote: waRes.note,
+    emailNote: emailRes.note,
   };
 
   const sentParts: string[] = [];
   if (smsRes.ok) sentParts.push("SMS");
   if (waRes.ok) sentParts.push("WhatsApp");
+  if (emailRes.ok) sentParts.push("Email");
 
   const statusNote =
     sentParts.length > 0
@@ -952,7 +986,7 @@ export async function sendAutomatedPhoneOtp(params: {
   return {
     ok: true,
     channels,
-    message: `6-digit verification OTP sent automatically via ${sentParts.join(" & ")} to ${params.phoneE164}.`,
+    message: `6-digit verification OTP sent automatically via ${sentParts.join(" & ")} (${params.phoneE164}${emailRes.ok ? ` + ${cleanEmail}` : ""}).`,
   };
 }
 
@@ -1022,4 +1056,114 @@ export async function verifyPhoneSimOtp(params: {
 
   await admin.from("platform_settings").delete().eq("key", storageKey);
   return { ok: true, message: "Mobile OTP verified." };
+}
+
+function buildEmailOtpStorageKey(purpose: SimOtpPurpose, email: string): string {
+  return `sim_email_otp:${purpose}:${email.trim().toLowerCase()}`;
+}
+
+export async function sendEmailOnlyOtp(params: {
+  purpose: SimOtpPurpose;
+  email: string;
+}): Promise<{ ok: boolean; message: string }> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes("@")) {
+    return { ok: false, message: "Invalid email address." };
+  }
+  if (!getEmailGatewayStatus().anyEmailConfigured) {
+    return { ok: false, message: "Transactional email provider not configured." };
+  }
+
+  const otp = String(crypto.randomInt(100000, 1000000));
+  const nowIso = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  const storageKey = buildEmailOtpStorageKey(params.purpose, cleanEmail);
+  const admin = createAdminClient();
+
+  const { error: storeErr } = await admin.from("platform_settings").upsert({
+    key: storageKey,
+    value: {
+      otpHash: hashPhoneSimOtp(params.purpose, cleanEmail, otp),
+      expiresAt,
+      attempts: 0,
+    },
+    updated_at: nowIso,
+  });
+
+  if (storeErr) {
+    return { ok: false, message: "Could not store Email OTP challenge." };
+  }
+
+  const messageText = buildPhoneSimOtpText({ purpose: params.purpose, otp });
+  const emailRes = await sendTransactionalEmail({
+    to: cleanEmail,
+    subject: `Your LocalLoop Verification Code: ${otp}`,
+    text: `${messageText}\n\nCode: ${otp} (valid 10 minutes)`,
+    html: `<div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;"><p style="font-size:11px;font-weight:700;text-transform:uppercase;color:#2563eb;margin:0 0 6px;">LocalLoop Verification</p><h2 style="margin:0 0 10px;">Your 6-Digit OTP</h2><p style="font-size:14px;color:#334155;">${escapeHtml(messageText)}</p><div style="margin:18px 0;padding:14px;border-radius:12px;background:#eff6ff;text-align:center;font-size:28px;font-weight:800;letter-spacing:6px;color:#1d4ed8;">${escapeHtml(otp)}</div><p style="font-size:12px;color:#64748b;">Valid for 10 minutes. Do not share this code with anyone.</p></div>`,
+  });
+
+  if (!emailRes.ok) {
+    return { ok: false, message: emailRes.note };
+  }
+
+  return {
+    ok: true,
+    message: `6-digit Email OTP sent to ${cleanEmail}.`,
+  };
+}
+
+export async function verifyEmailOnlyOtp(params: {
+  purpose: SimOtpPurpose;
+  email: string;
+  otp: string;
+}): Promise<{ ok: boolean; message: string }> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  const storageKey = buildEmailOtpStorageKey(params.purpose, cleanEmail);
+  const admin = createAdminClient();
+  const { data: row } = await admin
+    .from("platform_settings")
+    .select("value")
+    .eq("key", storageKey)
+    .maybeSingle();
+
+  const record = row?.value as
+    | { otpHash?: string; expiresAt?: string; attempts?: number }
+    | undefined;
+
+  if (!record?.otpHash || !record.expiresAt) {
+    return { ok: false, message: "No active Email OTP found." };
+  }
+
+  if (Date.now() > new Date(record.expiresAt).getTime()) {
+    await admin.from("platform_settings").delete().eq("key", storageKey);
+    return { ok: false, message: "Email OTP has expired. Request a new code." };
+  }
+
+  const attempts = Number(record.attempts ?? 0);
+  if (attempts >= 5) {
+    await admin.from("platform_settings").delete().eq("key", storageKey);
+    return { ok: false, message: "Too many invalid OTP attempts." };
+  }
+
+  const expectedHash = hashPhoneSimOtp(params.purpose, cleanEmail, params.otp);
+  const valid =
+    record.otpHash.length === expectedHash.length &&
+    crypto.timingSafeEqual(
+      Buffer.from(record.otpHash, "utf8"),
+      Buffer.from(expectedHash, "utf8")
+    );
+
+  if (!valid) {
+    await admin
+      .from("platform_settings")
+      .update({
+        value: { ...record, attempts: attempts + 1 },
+        updated_at: new Date().toISOString(),
+      })
+      .eq("key", storageKey);
+    return { ok: false, message: "Invalid 6-digit Email OTP." };
+  }
+
+  await admin.from("platform_settings").delete().eq("key", storageKey);
+  return { ok: true, message: "Email OTP verified." };
 }

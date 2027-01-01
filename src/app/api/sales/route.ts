@@ -697,12 +697,38 @@ export async function POST(request: Request) {
       ? `Redeemed reward: ${appliedReward.title}`
       : "";
 
-  if (d.customerPhone && d.sendReceiptNotification) {
+  if ((d.customerPhone || d.customerEmail) && d.sendReceiptNotification) {
     try {
+      let targetEmail = d.customerEmail?.trim().toLowerCase() ?? "";
+      if (!targetEmail && customerLinkId) {
+        const { data: cEmailRow } = await admin
+          .from("customer_business_links")
+          .select("email")
+          .eq("id", customerLinkId)
+          .maybeSingle();
+        targetEmail = cEmailRow?.email?.trim().toLowerCase() ?? "";
+      }
+      const { data: bizSettingsRow } = await admin
+        .from("business_settings")
+        .select("enabled_modules")
+        .eq("business_id", access.actor.businessId)
+        .maybeSingle();
+      const savedCustomNote =
+        typeof (bizSettingsRow?.enabled_modules as Record<string, unknown> | null)
+          ?.custom_receipt_note === "string"
+          ? String(
+              (bizSettingsRow?.enabled_modules as Record<string, unknown>)
+                .custom_receipt_note
+            )
+          : "";
+      const customNote =
+        d.customReceiptMessage?.trim() || savedCustomNote || undefined;
+
       receiptDelivery = await Promise.race([
         sendTransactionalReceiptMessage({
           businessId: access.actor.businessId,
-          phoneE164: d.customerPhone,
+          phoneE164: d.customerPhone || undefined,
+          email: targetEmail || undefined,
           customerName: d.customerName || "Customer",
           businessName: access.actor.businessName,
           billNumber: sale.bill_number,
@@ -712,10 +738,16 @@ export async function POST(request: Request) {
           receiptUrl,
           itemsSummary,
           loyaltyText,
+          customMessage: customNote,
+          channels: {
+            sms: Boolean(d.customerPhone),
+            whatsapp: Boolean(d.customerPhone),
+            email: Boolean(targetEmail),
+          },
         }),
         new Promise<{
           sent: boolean;
-          channel: "inbox_only";
+          channel: string;
           statusNote: string;
         }>((resolve) =>
           setTimeout(
@@ -724,7 +756,7 @@ export async function POST(request: Request) {
                 sent: false,
                 channel: "inbox_only",
                 statusNote:
-                  "Gateway timed out (>6.5s) — retry Send SMS + WhatsApp on receipt",
+                  "Gateway timed out (>6.5s) — retry Send Receipt on receipt card",
               }),
             6500
           )

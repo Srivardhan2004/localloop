@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AlertCircle, Loader2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 export function RegisterForm({
   smsOtpConfigured = false,
@@ -207,8 +208,7 @@ export function RegisterForm({
         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
           Password
         </label>
-        <Input
-          type="password"
+        <PasswordInput
           placeholder="Minimum 8 characters"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

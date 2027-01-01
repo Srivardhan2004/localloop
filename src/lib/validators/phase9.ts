@@ -16,6 +16,7 @@ export const campaignChannelEnum = z.enum([
   "whatsapp",
   "sms",
   "email",
+  "all",
 ]);
 
 export const campaignSegmentEnum = z.enum([
