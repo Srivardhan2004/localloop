@@ -92,7 +92,7 @@ export function DashboardShell({
 
       {/* Main Content */}
       <div className="flex-1">
-        <header className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[var(--ll-header)] px-6 py-4 backdrop-blur-md transition-colors duration-200 dark:border-purple-500/25">
+        <header className="no-print relative z-30 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[var(--ll-header)] px-6 py-4 backdrop-blur-md transition-colors duration-200 dark:border-purple-500/25">
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
               {title}

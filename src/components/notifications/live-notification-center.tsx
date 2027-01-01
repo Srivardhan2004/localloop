@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   Bell,
@@ -321,8 +322,10 @@ export function LiveNotificationCenter({ role }: { role: AppRole }) {
           )}
         </button>
 
-        {trayOpen && (
-          <div className="fixed right-3 top-16 z-50 w-[min(92vw,370px)] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-purple-500/35 dark:bg-slate-950">
+        {trayOpen &&
+          typeof document !== "undefined" &&
+          createPortal(
+            <div className="fixed right-3 top-16 z-[9999] w-[min(92vw,370px)] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-purple-500/45 dark:bg-slate-950">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
               <div>
                 <p className="text-sm font-bold">LocalLoop Alerts</p>
@@ -404,8 +407,9 @@ export function LiveNotificationCenter({ role }: { role: AppRole }) {
                 ))
               )}
             </div>
-          </div>
-        )}
+          </div>,
+            document.body
+          )}
       </div>
 
       {/* Swiggy-Style Permission Banner (asks cleanly on default state) */}

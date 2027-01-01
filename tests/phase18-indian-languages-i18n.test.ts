@@ -7,6 +7,7 @@ import {
 } from "../src/lib/i18n/languages.ts";
 import {
   getTranslation,
+  translateExactPhrase,
   translateSidebarLabel,
 } from "../src/lib/i18n/translations.ts";
 
@@ -60,11 +61,18 @@ describe("Phase 18: Multi-Language Indian Support (23 Languages)", () => {
     }
   });
 
-  it("translates dashboard sidebar labels cleanly", () => {
+  it("translates dashboard sidebar labels and KPI phrases cleanly", () => {
     assert.equal(translateSidebarLabel("te", "POS Billing"), "POS బిల్లింగ్");
+    assert.equal(translateSidebarLabel("te", "Vehicles & Wash Log"), "వాహనాలు & వాష్ లాగ్");
+    assert.equal(translateSidebarLabel("te", "Rewards Card Rules"), "రివార్డ్ కార్డ్ నియమాలు");
+    assert.equal(translateSidebarLabel("te", "Campaigns & Offers"), "క్యాంపెయిన్లు & ఆఫర్లు");
+    assert.equal(translateSidebarLabel("te", "Expenses & Profit"), "ఖర్చులు & లాభం");
     assert.equal(translateSidebarLabel("hi", "POS Billing"), "POS बिलिंग");
+    assert.equal(translateSidebarLabel("hi", "Vehicles & Wash Log"), "वाहन और वॉश लॉग");
     assert.equal(translateSidebarLabel("ta", "POS Billing"), "POS பில்லிங்");
     assert.equal(translateSidebarLabel("ml", "POS Billing"), "POS ബില്ലിംഗ്");
     assert.equal(translateSidebarLabel("en", "POS Billing"), "POS Billing");
+    assert.equal(translateExactPhrase("te", "TODAY'S SALES"), "నేటి అమ్మకాలు");
+    assert.equal(translateExactPhrase("te", "Open POS"), "POS తెరవండి");
   });
 });
