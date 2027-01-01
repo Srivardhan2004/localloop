@@ -12,6 +12,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { useLanguage } from "@/components/i18n/language-provider";
 import type { LiveFeedAlert } from "@/app/api/notifications/feed/route";
 import type { AppRole } from "@/lib/auth/roles";
 
@@ -87,6 +88,7 @@ async function dispatchNativeOsNotification(alert: LivePopupToast) {
 
 export function LiveNotificationCenter({ role }: { role: AppRole }) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">(
     "default"
   );
@@ -311,7 +313,7 @@ export function LiveNotificationCenter({ role }: { role: AppRole }) {
           ) : (
             <Bell className="h-4 w-4 text-indigo-600 dark:text-yellow-400" />
           )}
-          <span className="hidden sm:inline">Alerts</span>
+          <span className="hidden sm:inline">{t("alerts")}</span>
           {unreadCount > 0 && (
             <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-bold text-white">
               {unreadCount > 9 ? "9+" : unreadCount}
@@ -415,11 +417,10 @@ export function LiveNotificationCenter({ role }: { role: AppRole }) {
             </div>
             <div className="flex-1 text-xs">
               <p className="font-bold text-slate-900 dark:text-white">
-                Turn on LocalLoop Live Screen Popups
+                {t("allowNotificationsTitle")}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
-                Get instant popups on your screen for digital receipts, shop
-                offers, and order/appointment confirmations — just like Swiggy.
+                {t("allowNotificationsDesc")}
               </p>
               <div className="mt-2.5 flex items-center gap-2">
                 <button
@@ -427,7 +428,7 @@ export function LiveNotificationCenter({ role }: { role: AppRole }) {
                   onClick={() => void requestNotificationPermission()}
                   className="rounded-xl bg-gradient-to-r from-blue-600 to-orange-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:opacity-95 cursor-pointer"
                 >
-                  Allow Notifications
+                  {t("allowNotificationsBtn")}
                 </button>
                 <button
                   type="button"
@@ -437,7 +438,7 @@ export function LiveNotificationCenter({ role }: { role: AppRole }) {
                   }}
                   className="rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 cursor-pointer"
                 >
-                  Not now
+                  {t("notNow")}
                 </button>
               </div>
             </div>

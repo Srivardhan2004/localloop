@@ -7,6 +7,7 @@ import {
   Store,
   UserRound,
 } from "lucide-react";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { SignOutButton } from "@/components/layout/sign-out-button";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +47,8 @@ export default async function PortalHubPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <LanguageSwitcher />
           <ThemeSwitcher />
           <SignOutButton />
         </div>

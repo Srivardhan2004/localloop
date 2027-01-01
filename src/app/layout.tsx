@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { LanguageProvider } from "@/components/i18n/language-provider";
 import { PwaInstallBanner } from "@/components/pwa/pwa-install-banner";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import "./globals.css";
@@ -32,7 +33,7 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('localloop_theme_v1');var theme=(t==='dark'||t==='light')?t:'light';var d=document.documentElement;d.dataset.theme=theme;d.classList.toggle('dark',theme==='dark');d.classList.toggle('light',theme==='light');d.style.colorScheme=theme;}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('localloop_theme_v1');var theme=(t==='dark'||t==='light')?t:'light';var d=document.documentElement;d.dataset.theme=theme;d.classList.toggle('dark',theme==='dark');d.classList.toggle('light',theme==='light');d.style.colorScheme=theme;var l=localStorage.getItem('localloop_lang_v1');if(l){d.lang=l;d.dataset.lang=l;}}catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -47,8 +48,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col bg-[var(--ll-bg)] font-sans text-[var(--ll-text)] transition-colors duration-200 selection:bg-[var(--ll-accent)] selection:text-[var(--ll-accent-ink)]">
         <ThemeProvider>
-          {children}
-          <PwaInstallBanner />
+          <LanguageProvider>
+            {children}
+            <PwaInstallBanner />
+          </LanguageProvider>
         </ThemeProvider>
       </body>
     </html>

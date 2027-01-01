@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Store } from "lucide-react";
 import { RegisterForm } from "@/components/auth/register-form";
+import { T } from "@/components/i18n/language-provider";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
@@ -19,7 +21,8 @@ export default async function RegisterPage() {
 
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-center px-4 py-10">
-      <div className="fixed top-4 right-4 z-30">
+      <div className="fixed top-4 right-4 z-30 flex items-center gap-2">
+        <LanguageSwitcher compact />
         <ThemeSwitcher />
       </div>
       <div className="mb-6 flex items-center gap-2.5">
@@ -38,10 +41,11 @@ export default async function RegisterPage() {
 
       <Card className="w-full max-w-md">
         <CardHeader>
-          <h1 className="text-xl font-semibold">Create your LocalLoop account</h1>
+          <h1 className="text-xl font-semibold">
+            <T k="createAccountHeading" />
+          </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Verify with mobile SMS or email OTP, then choose Business (Owner or
-            Staff) or Customer after signing up.
+            <T k="createAccountSubheading" />
           </p>
         </CardHeader>
         <CardContent>

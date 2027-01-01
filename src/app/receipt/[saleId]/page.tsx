@@ -10,6 +10,8 @@ import {
   Sparkles,
   Store,
 } from "lucide-react";
+import { T } from "@/components/i18n/language-provider";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { PrintReceiptButton } from "@/components/sales/print-receipt-button";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { Badge } from "@/components/ui/badge";
@@ -145,6 +147,7 @@ async function DigitalReceiptContent({
             LocalLoop Digital Invoice
           </Link>
           <div className="flex flex-wrap items-center gap-2">
+            <LanguageSwitcher compact />
             <ThemeSwitcher compact />
             <PrintReceiptButton />
           </div>
@@ -158,7 +161,7 @@ async function DigitalReceiptContent({
               <div className="space-y-1">
                 <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-blue-600 dark:text-yellow-400">
                   <Sparkles className="h-3.5 w-3.5" />
-                  Thank You for Shopping With Us!
+                  <T k="thankYouShopping" />
                 </p>
                 <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
                   {businessName}
@@ -284,7 +287,9 @@ async function DigitalReceiptContent({
                 </div>
               )}
               <div className="flex justify-between border-t-2 border-slate-200 pt-2 text-lg font-extrabold text-slate-900 dark:border-purple-500/35 dark:text-white">
-                <span>Grand Total</span>
+                <span>
+                  <T k="grandTotal" />
+                </span>
                 <span>{formatInr(grandTotal)}</span>
               </div>
             </div>

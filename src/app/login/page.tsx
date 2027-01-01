@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Store } from "lucide-react";
 import { LoginForm } from "@/components/auth/login-form";
+import { T } from "@/components/i18n/language-provider";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
@@ -22,7 +24,8 @@ export default async function LoginPage({
 
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <div className="fixed top-4 right-4 z-30">
+      <div className="fixed top-4 right-4 z-30 flex items-center gap-2">
+        <LanguageSwitcher compact />
         <ThemeSwitcher />
       </div>
       <div className="mb-6 flex items-center gap-2.5">
@@ -41,9 +44,11 @@ export default async function LoginPage({
 
       <Card className="w-full max-w-md">
         <CardHeader>
-          <h1 className="text-xl font-semibold">Sign in to your account</h1>
+          <h1 className="text-xl font-semibold">
+            <T k="signInHeading" />
+          </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Use your email address or 10-digit mobile number.
+            <T k="signInSubheading" />
           </p>
         </CardHeader>
         <CardContent>

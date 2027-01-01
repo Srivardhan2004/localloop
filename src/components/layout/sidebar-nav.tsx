@@ -3,10 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useLanguage } from "@/components/i18n/language-provider";
 import type { NavItem } from "./dashboard-shell";
 
 export function SidebarNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
+  const { translateNav } = useLanguage();
   const navRef = React.useRef<HTMLElement>(null);
   const pillRef = React.useRef<HTMLSpanElement>(null);
   const linkRefs = React.useRef<Record<string, HTMLAnchorElement | null>>({});
@@ -66,7 +68,7 @@ export function SidebarNav({ items }: { items: NavItem[] }) {
                 : "text-slate-600 hover:bg-blue-50 hover:text-blue-700 dark:text-[#d8ceeb] dark:hover:bg-purple-500/15 dark:hover:text-yellow-200"
             }`}
           >
-            <span>{item.label}</span>
+            <span>{translateNav(item.label)}</span>
             {item.phaseNote && (
               <span
                 className={`text-[10px] font-normal ${

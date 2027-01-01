@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Store } from "lucide-react";
 import { FloatingAiWidget } from "@/components/ai/floating-ai-widget";
+import { T } from "@/components/i18n/language-provider";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { Badge } from "@/components/ui/badge";
 import { LiveNotificationCenter } from "@/components/notifications/live-notification-center";
 import { OnlineStatusBar } from "@/components/pwa/online-status-bar";
@@ -65,7 +67,7 @@ export function DashboardShell({
                 href="/portal"
                 className="inline-block text-xs font-medium text-blue-600 hover:text-orange-600 hover:underline dark:text-yellow-300 dark:hover:text-yellow-200"
               >
-                Switch Portal / Role
+                <T k="switchPortal" />
               </Link>
             </div>
           </div>
@@ -99,8 +101,9 @@ export function DashboardShell({
               {subtitle}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <LiveNotificationCenter role={role} />
+            <LanguageSwitcher compact />
             <ThemeSwitcher compact />
             <OnlineStatusBar />
           </div>

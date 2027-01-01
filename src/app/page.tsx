@@ -18,6 +18,8 @@ import {
   Users,
 } from "lucide-react";
 import { getCurrentUserContext } from "@/lib/auth/rbac";
+import { T } from "@/components/i18n/language-provider";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { LandingAiBot } from "@/components/landing/landing-ai-bot";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 
@@ -144,35 +146,36 @@ export default async function HomePage() {
 
           <nav className="hidden items-center gap-6 rounded-full border border-slate-200 bg-slate-50/90 px-6 py-2 text-xs font-semibold text-slate-700 shadow-sm dark:border-purple-500/30 dark:bg-[#100b1a]/90 dark:text-[#dfd2f2] lg:flex">
             <a href="#benefits" className="transition hover:text-blue-600 dark:hover:text-yellow-300">
-              How It Helps
+              <T k="navHowItHelps" />
             </a>
             <a href="#categories" className="transition hover:text-blue-600 dark:hover:text-yellow-300">
-              Businesses
+              <T k="navBusinesses" />
             </a>
             <a href="#how-it-works" className="transition hover:text-blue-600 dark:hover:text-yellow-300">
-              Sign-In Guide
+              <T k="navSignInGuide" />
             </a>
             <a href="#pricing" className="transition hover:text-blue-600 dark:hover:text-yellow-300">
-              Plans
+              <T k="navPlans" />
             </a>
             <a href="#support" className="transition hover:text-blue-600 dark:hover:text-yellow-300">
-              Help
+              <T k="navHelp" />
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
-            <ThemeSwitcher />
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher compact />
+            <ThemeSwitcher compact />
             <Link
               href="/login"
               className="hidden rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 transition hover:border-blue-500 hover:text-blue-600 dark:border-purple-500/45 dark:bg-[#100b1a] dark:text-slate-100 dark:hover:border-yellow-400 dark:hover:text-yellow-300 sm:inline-flex"
             >
-              Log In
+              <T k="logIn" />
             </Link>
             <Link
               href="/register"
               className="ll-cta-primary inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold transition"
             >
-              Get started
+              <T k="getStarted" />
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -190,23 +193,19 @@ export default async function HomePage() {
             <div className="space-y-6 lg:col-span-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1.5 text-xs font-bold tracking-wide uppercase text-blue-700 dark:border-purple-500/40 dark:bg-purple-500/15 dark:text-yellow-300">
                 <Sparkles className="h-3.5 w-3.5 text-orange-500 dark:text-yellow-400" />
-                Built for Indian Shops, Salons, Car Washes, Gyms &amp; Traders
+                <T k="heroBadge" />
               </div>
 
               <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-5xl lg:leading-[1.1]">
-                Run Your Shop Smarter.{" "}
+                <T k="heroTitleStart" />{" "}
                 <span className="bg-gradient-to-r from-[#2563eb] via-[#1d4ed8] to-[#f97316] bg-clip-text text-transparent dark:from-[#facc15] dark:via-[#fde047] dark:to-[#a855f7]">
-                  Keep Every Customer
+                  <T k="heroTitleHighlight" />
                 </span>{" "}
-                Coming Back.
+                <T k="heroTitleEnd" />
               </h1>
 
               <p className="max-w-xl text-base leading-relaxed text-slate-600 dark:text-[#d8ceeb] sm:text-lg">
-                Stop losing money to forgotten expiry dates, manual stock registers, and one-time walk-ins.
-                LocalLoop gives your business an owner profit dashboard, staff billing counter with your own{" "}
-                <strong className="font-semibold text-slate-900 dark:text-yellow-300">UPI QR</strong>, and{" "}
-                <strong className="font-semibold text-slate-900 dark:text-white">digital loyalty cards</strong>{" "}
-                that turn walk-ins into lifelong regulars.
+                <T k="heroSubtitle" />
               </p>
 
               <div className="flex flex-wrap items-center gap-3.5 pt-1">
@@ -215,14 +214,14 @@ export default async function HomePage() {
                   className="ll-cta-primary inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-sm font-bold transition"
                 >
                   <Store className="h-4 w-4" />
-                  Create Business Account
+                  <T k="createBusinessAccount" />
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
                   href="/login"
                   className="ll-cta-accent inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-sm font-bold transition"
                 >
-                  Sign In Now
+                  <T k="signInNow" />
                 </Link>
               </div>
 

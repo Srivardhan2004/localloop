@@ -10,6 +10,7 @@ import {
   LogIn,
   Smartphone,
 } from "lucide-react";
+import { useLanguage } from "@/components/i18n/language-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -21,6 +22,7 @@ interface LoginFormProps {
 
 export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [mode, setMode] = useState<"password" | "otp">("password");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -154,7 +156,7 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
           }}
         >
           <LogIn className="h-3.5 w-3.5" />
-          Password Sign In
+          {t("passwordSignIn")}
         </Button>
         <Button
           type="button"
@@ -167,7 +169,7 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
           }}
         >
           <Smartphone className="h-3.5 w-3.5" />
-          SMS / WA / Email OTP
+          {t("otpSignIn")}
         </Button>
       </div>
 
@@ -198,7 +200,7 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
               htmlFor="identifier"
               className="block text-sm font-medium text-slate-700 dark:text-slate-300"
             >
-              Email address or mobile number
+              {t("emailOrMobile")}
             </label>
             <Input
               id="identifier"
@@ -217,13 +219,13 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
                 htmlFor="password"
                 className="block text-sm font-medium text-slate-700 dark:text-slate-300"
               >
-                Password
+                {t("passwordLabel")}
               </label>
               <Link
                 href="/forgot-password"
                 className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
               >
-                Forgot password?
+                {t("forgotPasswordLink")}
               </Link>
             </div>
             <PasswordInput
@@ -240,12 +242,12 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Signing in...
+                {t("signingInButton")}
               </>
             ) : (
               <>
                 <LogIn className="h-4 w-4" />
-                Sign in to LocalLoop
+                {t("signInButton")}
               </>
             )}
           </Button>
@@ -270,7 +272,7 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
                 disabled={loading || !otpIdentifier.trim()}
                 onClick={() => void handleSendLoginOtp()}
               >
-                {otpSent ? "Resend" : "Send OTP"}
+                {otpSent ? "Resend" : t("sendOtpButton")}
               </Button>
             </div>
             <div className="flex flex-wrap gap-1.5 pt-1">
@@ -326,7 +328,7 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
             ) : (
               <>
                 <Smartphone className="h-4 w-4" />
-                Verify OTP &amp; Sign In
+                {t("verifyOtpSignInButton")}
               </>
             )}
           </Button>
@@ -334,12 +336,12 @@ export function LoginForm({ nextPath, resetSuccess = false }: LoginFormProps) {
       )}
 
       <p className="text-center text-sm text-slate-600 dark:text-slate-400">
-        New to LocalLoop?{" "}
+        {t("newToLocalLoop")}{" "}
         <Link
           href="/register"
           className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
         >
-          Create an account
+          {t("createAccountLink")}
         </Link>
       </p>
     </div>

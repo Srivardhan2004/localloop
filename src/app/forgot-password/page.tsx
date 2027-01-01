@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Store } from "lucide-react";
 import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
+import { T } from "@/components/i18n/language-provider";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { getMsg91Status } from "@/lib/messaging/msg91-helpers";
@@ -33,7 +35,8 @@ export default async function ForgotPasswordPage({
 
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <div className="fixed top-4 right-4 z-30">
+      <div className="fixed top-4 right-4 z-30 flex items-center gap-2">
+        <LanguageSwitcher compact />
         <ThemeSwitcher />
       </div>
       <div className="mb-6 flex items-center gap-2.5">
@@ -52,10 +55,11 @@ export default async function ForgotPasswordPage({
 
       <Card className="w-full max-w-md">
         <CardHeader>
-          <h1 className="text-xl font-semibold">Reset your password</h1>
+          <h1 className="text-xl font-semibold">
+            <T k="resetPasswordHeading" />
+          </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Enter your registered email or 10-digit mobile number to receive a
-            6-digit code via Email or Mobile SIM SMS.
+            <T k="resetPasswordSubheading" />
           </p>
         </CardHeader>
         <CardContent>
