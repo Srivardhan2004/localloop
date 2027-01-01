@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Award,
   Bell,
+  CheckCircle2,
+  ExternalLink,
   Heart,
   MapPin,
   QrCode,
@@ -12,11 +15,14 @@ import {
   ShieldCheck,
   Store,
   Ticket,
+  Wallet,
 } from "lucide-react";
 import { QrCodeImage } from "@/components/customer/qr-card-svg";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { buildUpiPaymentUri } from "@/lib/sales/upi";
 
 export interface CustomerLoyaltyCardView {
   id: string;
@@ -60,9 +66,23 @@ export interface CustomerPurchaseRow {
   bill_number: string;
   business_name: string;
   total_amount: number;
+  paid_amount?: number;
+  due_amount?: number;
   discount_amount: number;
   payment_method: string;
   sold_at: string;
+}
+
+export interface CustomerDueBillItem {
+  saleId: string;
+  businessName: string;
+  billNumber: string;
+  totalAmount: number;
+  paidAmount: number;
+  dueAmount: number;
+  soldAt: string;
+  shopUpiId: string | null;
+  shopQrImage: string | null;
 }
 
 export interface CustomerNotificationRow {
@@ -97,6 +117,7 @@ export function CustomerPortalPanel({
   availableCoupons = [],
   notifications: initialNotifications = [],
   purchases,
+  dueBills = [],
   participatingBusinesses,
 }: {
   phone: string | null;
@@ -106,6 +127,7 @@ export function CustomerPortalPanel({
   availableCoupons?: CustomerAvailableCoupon[];
   notifications?: CustomerNotificationRow[];
   purchases: CustomerPurchaseRow[];
+  dueBills?: CustomerDueBillItem[];
   participatingBusinesses: ParticipatingBusiness[];
 }) {
   const router = useRouter();
@@ -116,6 +138,50 @@ export function CustomerPortalPanel({
   const [activeQrCard, setActiveQrCard] =
     useState<CustomerLoyaltyCardView | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [payDueTarget, setPayDueTarget] = useState<CustomerDueBillItem | null>(
+    null
+  );
+  const [duePayAmount, setDuePayAmount] = useState("");
+  const [duePayUtr, setDuePayUtr] = useState("");
+  const [duePayMsg, setDuePayMsg] = useState<string | null>(null);
+  const [duePayErr, setDuePayErr] = useState<string | null>(null);
+  const [dueSubmitting, setDueSubmitting] = useState(false);
+
+  const totalDueBalance = dueBills.reduce((s, d) => s + d.dueAmount, 0);
+
+  async function handleSubmitDueClaim(e: React.FormEvent) {
+    e.preventDefault();
+    if (!payDueTarget) return;
+    setDueSubmitting(true);
+    setDuePayMsg(null);
+    setDuePayErr(null);
+    try {
+      const res = await fetch("/api/customer/dues", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          saleId: payDueTarget.saleId,
+          amount: Number(duePayAmount) || payDueTarget.dueAmount,
+          utrReference: duePayUtr,
+        }),
+      });
+      const json = (await res.json()) as { error?: string; message?: string };
+      if (!res.ok) {
+        setDuePayErr(json.error ?? "Failed to submit payment proof.");
+        return;
+      }
+      setDuePayMsg(
+        json.message ??
+          "Payment proof sent to shop! It will clear once shop confirms."
+      );
+      setPayDueTarget(null);
+      setDuePayUtr("");
+    } catch {
+      setDuePayErr("Network error submitting payment proof.");
+    } finally {
+      setDueSubmitting(false);
+    }
+  }
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
@@ -252,19 +318,180 @@ export function CustomerPortalPanel({
         <Card>
           <CardHeader>
             <p className="text-xs font-medium uppercase text-slate-500">
-              Total Savings
+              Pending Due Balance
             </p>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-emerald-600">
-              {formatInr(totalSavings)}
+            <p
+              className={`text-2xl font-bold ${
+                totalDueBalance > 0
+                  ? "text-orange-600 dark:text-yellow-400"
+                  : "text-emerald-600"
+              }`}
+            >
+              {formatInr(totalDueBalance)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Discounts & offers redeemed
+              {dueBills.length > 0
+                ? `${dueBills.length} unpaid/partial bill(s)`
+                : `Savings: ${formatInr(totalSavings)}`}
             </p>
           </CardContent>
         </Card>
       </div>
+
+      {/* Pending Due Bills (Pay Later / Udhaar) */}
+      {(dueBills.length > 0 || duePayMsg) && (
+        <Card className="border-orange-300 dark:border-yellow-400/45">
+          <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Wallet className="h-4 w-4 text-orange-600 dark:text-yellow-400" />
+              <h2 className="font-semibold">
+                Pending Due Bills (Pay Later · {formatInr(totalDueBalance)})
+              </h2>
+            </div>
+            <Badge variant="warning">{dueBills.length} open bill(s)</Badge>
+          </CardHeader>
+          <CardContent className="space-y-3 text-xs">
+            {duePayMsg && (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-700">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{duePayMsg}</span>
+              </div>
+            )}
+            {duePayErr && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+                {duePayErr}
+              </div>
+            )}
+
+            {dueBills.map((d) => (
+              <div
+                key={d.saleId}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-200 bg-orange-50/40 p-3 dark:border-yellow-400/30 dark:bg-yellow-400/5"
+              >
+                <div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {d.businessName} · Bill #{d.billNumber}
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    {new Date(d.soldAt).toLocaleDateString("en-IN")} · Total{" "}
+                    {formatInr(d.totalAmount)} · Paid{" "}
+                    {formatInr(d.paidAmount)} ·{" "}
+                    <strong className="text-orange-700 dark:text-yellow-300">
+                      Due: {formatInr(d.dueAmount)}
+                    </strong>
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/receipt/${d.saleId}`}
+                    target="_blank"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 font-semibold text-slate-700 hover:border-blue-400 dark:border-purple-500/30 dark:bg-[#090611] dark:text-slate-200"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    Check Bill
+                  </Link>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      setPayDueTarget(d);
+                      setDuePayAmount(String(d.dueAmount));
+                      setDuePayUtr("");
+                      setDuePayErr(null);
+                    }}
+                  >
+                    Pay Due ({formatInr(d.dueAmount)})
+                  </Button>
+                </div>
+              </div>
+            ))}
+
+            {payDueTarget && (
+              <form
+                onSubmit={handleSubmitDueClaim}
+                className="space-y-3 rounded-xl border-2 border-blue-500 bg-white p-4 dark:border-yellow-400 dark:bg-[#0b0714]"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-bold">
+                    Pay {payDueTarget.businessName} · Bill #
+                    {payDueTarget.billNumber} ({formatInr(payDueTarget.dueAmount)})
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setPayDueTarget(null)}
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                {(payDueTarget.shopQrImage || payDueTarget.shopUpiId) && (
+                  <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-purple-500/30 dark:bg-[#120d21]">
+                    {payDueTarget.shopQrImage ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={payDueTarget.shopQrImage}
+                        alt={`${payDueTarget.businessName} UPI QR`}
+                        className="h-28 w-28 rounded-lg border border-slate-200 bg-white object-contain p-1"
+                      />
+                    ) : payDueTarget.shopUpiId ? (
+                      <QrCodeImage
+                        value={buildUpiPaymentUri({
+                          upiId: payDueTarget.shopUpiId,
+                          businessName: payDueTarget.businessName,
+                          amount:
+                            Number(duePayAmount) || payDueTarget.dueAmount,
+                          note: payDueTarget.billNumber,
+                        })}
+                        size={112}
+                      />
+                    ) : null}
+                    <div className="space-y-1">
+                      <p className="font-bold text-slate-900 dark:text-white">
+                        Step 1: Scan Shop QR with GPay / PhonePe / Paytm
+                      </p>
+                      {payDueTarget.shopUpiId && (
+                        <p className="font-mono text-xs text-blue-700 dark:text-yellow-300">
+                          UPI ID: {payDueTarget.shopUpiId}
+                        </p>
+                      )}
+                      <p className="text-[11px] text-slate-500">
+                        Step 2: Enter the paid amount &amp; UPI Reference / UTR
+                        below so the shopkeeper settles your balance.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <Input
+                    type="number"
+                    min="1"
+                    max={payDueTarget.dueAmount}
+                    step="0.01"
+                    placeholder="Amount Paid ₹"
+                    value={duePayAmount}
+                    onChange={(e) => setDuePayAmount(e.target.value)}
+                    required
+                  />
+                  <Input
+                    placeholder="UPI UTR / Transaction ID"
+                    value={duePayUtr}
+                    onChange={(e) => setDuePayUtr(e.target.value)}
+                    required
+                  />
+                  <Button type="submit" disabled={dueSubmitting}>
+                    {dueSubmitting ? "Submitting..." : "Submit Payment Proof"}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* QR Code Modal / Drawer */}
       {activeQrCard && (
@@ -604,11 +831,22 @@ export function CustomerPortalPanel({
                     <p className="text-sm font-bold">
                       {formatInr(p.total_amount)}
                     </p>
-                    {p.discount_amount > 0 && (
+                    {p.due_amount && p.due_amount > 0 ? (
+                      <p className="font-semibold text-orange-600 dark:text-yellow-300">
+                        Due: {formatInr(p.due_amount)}
+                      </p>
+                    ) : p.discount_amount > 0 ? (
                       <p className="text-emerald-600">
                         Saved {formatInr(p.discount_amount)}
                       </p>
-                    )}
+                    ) : null}
+                    <Link
+                      href={`/receipt/${p.id}`}
+                      target="_blank"
+                      className="text-[11px] font-semibold text-blue-600 hover:underline dark:text-yellow-300"
+                    >
+                      View Bill →
+                    </Link>
                   </div>
                 </div>
               ))

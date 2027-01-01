@@ -9,6 +9,7 @@ import {
   UserCheck,
   UserPlus,
 } from "lucide-react";
+import { CustomerDuesCard } from "@/components/sales/customer-dues-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -358,6 +359,9 @@ export function CustomersPanel({
           <span>{message}</span>
         </div>
       )}
+
+      {/* Customer Due Amount List (Pay Later / Udhaar) */}
+      <CustomerDuesCard />
 
       {/* Quick Mobile Lookup + Register */}
       <div className="grid gap-6 lg:grid-cols-3">

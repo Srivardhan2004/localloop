@@ -4,6 +4,7 @@ import { DashboardShell } from "@/components/layout/dashboard-shell";
 import {
   CustomerPortalPanel,
   type CustomerAvailableCoupon,
+  type CustomerDueBillItem,
   type CustomerLoyaltyCardView,
   type CustomerNotificationRow,
   type CustomerPurchaseRow,
@@ -177,23 +178,74 @@ export default async function CustomerDashboardPage() {
   }
 
   let purchases: CustomerPurchaseRow[] = [];
+  const dueBills: CustomerDueBillItem[] = [];
   if (phone) {
     const { data: saleRows } = await admin
       .from("sales")
       .select(
-        "id, bill_number, total_amount, discount_amount, payment_method, sold_at, businesses(name)"
+        "id, business_id, bill_number, total_amount, discount_amount, payment_method, payment_status, sold_at, payments(amount), businesses(name)"
       )
       .eq("customer_phone_e164", phone)
       .order("sold_at", { ascending: false })
       .limit(30);
 
+    const bizIdsFromSales = Array.from(
+      new Set((saleRows ?? []).map((s) => s.business_id).filter(Boolean))
+    );
+    const upiSettingsMap = new Map<
+      string,
+      { upiId: string | null; qrImage: string | null }
+    >();
+    if (bizIdsFromSales.length > 0) {
+      const { data: settingsRows } = await admin
+        .from("business_settings")
+        .select("business_id, enabled_modules")
+        .in("business_id", bizIdsFromSales);
+      for (const st of settingsRows ?? []) {
+        const mods = (st.enabled_modules as Record<string, unknown> | null) ?? {};
+        upiSettingsMap.set(st.business_id, {
+          upiId: typeof mods.upi_id === "string" ? mods.upi_id : null,
+          qrImage:
+            typeof mods.upi_qr_image === "string" ? mods.upi_qr_image : null,
+        });
+      }
+    }
+
     purchases = (saleRows ?? []).map((s) => {
       const biz = Array.isArray(s.businesses) ? s.businesses[0] : s.businesses;
+      const totalAmt = Number(s.total_amount) || 0;
+      const rawPays = Array.isArray(s.payments) ? s.payments : [];
+      const paidAmt =
+        Math.round(
+          rawPays.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) * 100
+        ) / 100;
+      const dueAmt =
+        s.payment_status === "refunded"
+          ? 0
+          : Math.max(0, Math.round((totalAmt - paidAmt) * 100) / 100);
+
+      if (dueAmt > 0.009) {
+        const upi = upiSettingsMap.get(s.business_id);
+        dueBills.push({
+          saleId: s.id,
+          businessName: biz?.name ?? "LocalLoop Shop",
+          billNumber: s.bill_number,
+          totalAmount: totalAmt,
+          paidAmount: paidAmt,
+          dueAmount: dueAmt,
+          soldAt: s.sold_at,
+          shopUpiId: upi?.upiId ?? null,
+          shopQrImage: upi?.qrImage ?? null,
+        });
+      }
+
       return {
         id: s.id,
         bill_number: s.bill_number,
         business_name: biz?.name ?? "LocalLoop Shop",
-        total_amount: Number(s.total_amount) || 0,
+        total_amount: totalAmt,
+        paid_amount: paidAmt,
+        due_amount: dueAmt,
         discount_amount: Number(s.discount_amount) || 0,
         payment_method: s.payment_method,
         sold_at: s.sold_at,
@@ -270,6 +322,7 @@ export default async function CustomerDashboardPage() {
         availableCoupons={availableCoupons}
         notifications={notifications}
         purchases={purchases}
+        dueBills={dueBills}
         participatingBusinesses={participatingBusinesses}
       />
       <div className="mt-6">

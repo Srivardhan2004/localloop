@@ -33,7 +33,7 @@ export async function GET() {
     supabase
       .from("sales")
       .select(
-        "id, bill_number, customer_name, customer_phone_e164, subtotal_amount, discount_amount, tax_amount, total_amount, cogs_amount, payment_method, payment_status, notes, sold_at, sale_items(id, item_type, item_name, unit, quantity, unit_price, line_total)"
+        "id, bill_number, customer_name, customer_phone_e164, subtotal_amount, discount_amount, tax_amount, total_amount, cogs_amount, payment_method, payment_status, notes, sold_at, payments(amount), sale_items(id, item_type, item_name, unit, quantity, unit_price, line_total)"
       )
       .eq("business_id", access.actor.businessId)
       .order("sold_at", { ascending: false })
@@ -51,14 +51,28 @@ export async function GET() {
     );
   }
 
-  const sales = (salesRes.data ?? []).map((s) => ({
-    ...s,
-    subtotal_amount: Number(s.subtotal_amount),
-    discount_amount: Number(s.discount_amount),
-    tax_amount: Number(s.tax_amount),
-    total_amount: Number(s.total_amount),
-    cogs_amount: access.actor.canViewCostPrice ? Number(s.cogs_amount) : null,
-  }));
+  const sales = (salesRes.data ?? []).map((s) => {
+    const rawPayments = Array.isArray(s.payments) ? s.payments : [];
+    const paidAmount =
+      Math.round(
+        rawPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) * 100
+      ) / 100;
+    const totalAmt = Number(s.total_amount) || 0;
+    const dueAmount =
+      s.payment_status === "refunded"
+        ? 0
+        : Math.max(0, Math.round((totalAmt - paidAmount) * 100) / 100);
+    return {
+      ...s,
+      subtotal_amount: Number(s.subtotal_amount),
+      discount_amount: Number(s.discount_amount),
+      tax_amount: Number(s.tax_amount),
+      total_amount: totalAmt,
+      paid_amount: paidAmount,
+      due_amount: dueAmount,
+      cogs_amount: access.actor.canViewCostPrice ? Number(s.cogs_amount) : null,
+    };
+  });
 
   const summary = computeSalesProfitSummary({
     sales: (salesRes.data ?? []).map((s) => ({
@@ -487,6 +501,19 @@ export async function POST(request: Request) {
     }
   }
 
+  const isDueCheckout =
+    d.paymentMethod === "due" ||
+    (d.paidAmountNow !== undefined && d.paidAmountNow < totals.totalAmount);
+  const paidNow = isDueCheckout
+    ? Math.max(0, Math.min(totals.totalAmount, Number(d.paidAmountNow ?? 0)))
+    : totals.totalAmount;
+  const dueAmount = Math.max(
+    0,
+    Math.round((totals.totalAmount - paidNow) * 100) / 100
+  );
+  const dbPaymentMethod: "cash" | "upi" | "card" | "bank_transfer" | "other" =
+    d.paymentMethod === "due" ? "other" : d.paymentMethod;
+
   const saleInsertBase = {
     business_id: access.actor.businessId,
     branch_id: branchId,
@@ -499,9 +526,11 @@ export async function POST(request: Request) {
     tax_amount: totals.taxAmount,
     total_amount: totals.totalAmount,
     cogs_amount: totals.cogsAmount,
-    payment_method: d.paymentMethod,
+    payment_method: dbPaymentMethod,
     payment_status: "paid" as const,
-    notes: d.notes || null,
+    notes:
+      d.notes ||
+      (dueAmount > 0 ? "Pay Later / Customer Due Balance" : null),
     cashier_user_id: access.actor.userId,
   };
 
@@ -580,15 +609,17 @@ export async function POST(request: Request) {
     }
   }
 
-  // Record payment
-  await admin.from("payments").insert({
-    business_id: access.actor.businessId,
-    sale_id: sale.id,
-    amount: totals.totalAmount,
-    payment_method: d.paymentMethod,
-    reference_no: d.referenceNo || null,
-    received_by: access.actor.userId,
-  });
+  // Record actual collected payment (for Pay Later / Due bills, record only paidNow so remaining due = total - paid)
+  if (paidNow > 0) {
+    await admin.from("payments").insert({
+      business_id: access.actor.businessId,
+      sale_id: sale.id,
+      amount: paidNow,
+      payment_method: dbPaymentMethod,
+      reference_no: d.referenceNo || null,
+      received_by: access.actor.userId,
+    });
+  }
 
   // Record coupon redemption if applied
   if (appliedCoupon) {
@@ -673,8 +704,14 @@ export async function POST(request: Request) {
         customer_link_id: customerLinkId,
         customer_user_id: customerUserId,
         notification_type: "system",
-        title: `Receipt · ${sale.bill_number}`,
-        body: `Thank you for shopping at ${access.actor.businessName}! Total paid: ₹${totals.totalAmount.toLocaleString("en-IN")} via ${d.paymentMethod.toUpperCase()}.${totals.discountAmount > 0 ? ` You saved ₹${totals.discountAmount.toLocaleString("en-IN")}!` : ""} View receipt: ${receiptUrl}`,
+        title:
+          dueAmount > 0
+            ? `Due Bill · ${sale.bill_number} (₹${dueAmount.toLocaleString("en-IN")} Due)`
+            : `Receipt · ${sale.bill_number}`,
+        body:
+          dueAmount > 0
+            ? `Pay Later bill at ${access.actor.businessName}: Total ₹${totals.totalAmount.toLocaleString("en-IN")} · Paid now ₹${paidNow.toLocaleString("en-IN")} · Pending Due ₹${dueAmount.toLocaleString("en-IN")}. Check & pay online: ${receiptUrl}`
+            : `Thank you for shopping at ${access.actor.businessName}! Total paid: ₹${totals.totalAmount.toLocaleString("en-IN")} via ${d.paymentMethod.toUpperCase()}.${totals.discountAmount > 0 ? ` You saved ₹${totals.discountAmount.toLocaleString("en-IN")}!` : ""} View receipt: ${receiptUrl}`,
         coupon_code: appliedCoupon?.code ?? null,
       });
     } catch {
@@ -722,7 +759,11 @@ export async function POST(request: Request) {
             )
           : "";
       const customNote =
-        d.customReceiptMessage?.trim() || savedCustomNote || undefined;
+        d.customReceiptMessage?.trim() ||
+        savedCustomNote ||
+        (dueAmount > 0
+          ? `Pay Later Due Balance: ₹${dueAmount.toLocaleString("en-IN")} (Paid now: ₹${paidNow.toLocaleString("en-IN")}). Open link to view bill or pay via UPI.`
+          : undefined);
 
       receiptDelivery = await Promise.race([
         sendTransactionalReceiptMessage({
@@ -807,6 +848,8 @@ export async function POST(request: Request) {
       receiptUrl,
       receiptDelivery,
       loyalty: loyaltySummary,
+      paidNow,
+      dueAmount,
       ...totals,
     },
     { status: 201 }

@@ -21,6 +21,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { QrCodeImage } from "@/components/customer/qr-card-svg";
+import { CustomerDuesCard } from "./customer-dues-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -55,6 +56,8 @@ export interface SaleHistoryRow {
   discount_amount: number;
   tax_amount: number;
   total_amount: number;
+  paid_amount?: number;
+  due_amount?: number;
   payment_method: string;
   payment_status: "paid" | "partial_refund" | "refunded";
   sold_at: string;
@@ -157,8 +160,10 @@ export function PosPanel({
   } | null>(null);
   const [taxRatePercent, setTaxRatePercent] = useState(taxEnabled ? "5" : "0");
   const [paymentMethod, setPaymentMethod] = useState<
-    "upi" | "cash" | "card" | "bank_transfer" | "other"
+    "upi" | "cash" | "card" | "bank_transfer" | "other" | "due"
   >("upi");
+  const [paidAmountNow, setPaidAmountNow] = useState("0");
+  const [duesRefreshKey, setDuesRefreshKey] = useState(0);
   const [referenceNo, setReferenceNo] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState(() =>
     crypto.randomUUID()
@@ -422,9 +427,24 @@ export function PosPanel({
       setError("Please show the Business Owner UPI QR and check 'Confirm UPI Payment Received' first.");
       return;
     }
+    if (
+      paymentMethod === "due" &&
+      !customerName.trim() &&
+      !customerPhone.trim()
+    ) {
+      setError(
+        "Enter the customer's name or 10-digit mobile number to save a Pay Later / Due bill."
+      );
+      return;
+    }
     setError(null);
     setMessage(null);
     setBusy(true);
+
+    const parsedPaidNow =
+      paymentMethod === "due"
+        ? Math.max(0, Math.min(grandTotal, Number(paidAmountNow) || 0))
+        : undefined;
 
     const billPayload = {
       idempotencyKey,
@@ -433,6 +453,7 @@ export function PosPanel({
       customerPhone,
       customerEmail,
       paymentMethod,
+      paidAmountNow: parsedPaidNow,
       referenceNo,
       billDiscount: Math.max(0, Number(billDiscount) || 0),
       couponCode: couponInfo?.code ?? "",
@@ -550,6 +571,8 @@ export function PosPanel({
         saleId?: string;
         billNumber?: string;
         totalAmount?: number;
+        paidNow?: number;
+        dueAmount?: number;
         receiptUrl?: string;
         receiptDelivery?: {
           sent: boolean;
@@ -562,6 +585,18 @@ export function PosPanel({
         return;
       }
 
+      const finalTotal = data.totalAmount ?? grandTotal;
+      const finalPaid =
+        typeof data.paidNow === "number"
+          ? data.paidNow
+          : paymentMethod === "due"
+            ? Math.max(0, Math.min(finalTotal, Number(paidAmountNow) || 0))
+            : finalTotal;
+      const finalDue =
+        typeof data.dueAmount === "number"
+          ? data.dueAmount
+          : Math.max(0, Math.round((finalTotal - finalPaid) * 100) / 100);
+
       const createdSummary: SaleHistoryRow = {
         id: data.saleId ?? idempotencyKey,
         bill_number: data.billNumber ?? "BILL",
@@ -570,8 +605,10 @@ export function PosPanel({
         subtotal_amount: subtotal,
         discount_amount: discount,
         tax_amount: Math.round(tax * 100) / 100,
-        total_amount: data.totalAmount ?? grandTotal,
-        payment_method: paymentMethod,
+        total_amount: finalTotal,
+        paid_amount: finalPaid,
+        due_amount: finalDue,
+        payment_method: paymentMethod === "due" ? "other" : paymentMethod,
         payment_status: "paid",
         sold_at: new Date().toISOString(),
         receipt_url: data.receiptUrl,
@@ -608,14 +645,20 @@ export function PosPanel({
       setReceiptNoteDraft(customReceiptMessage);
       setReceiptEmailDraft(customerEmail);
       if (typeof window !== "undefined") {
+        const billDue = createdSummary.due_amount ?? 0;
         window.dispatchEvent(
           new CustomEvent("localloop-notify", {
             detail: {
               id: `sale-${createdSummary.id}`,
-              title: `Bill ${createdSummary.bill_number} Paid (${formatInr(createdSummary.total_amount)})`,
+              title:
+                billDue > 0
+                  ? `Due Bill ${createdSummary.bill_number} Saved (Due: ${formatInr(billDue)})`
+                  : `Bill ${createdSummary.bill_number} Paid (${formatInr(createdSummary.total_amount)})`,
               message:
                 data.receiptDelivery?.statusNote ||
-                `Completed via ${paymentMethod.toUpperCase()}`,
+                (billDue > 0
+                  ? `Added ${formatInr(billDue)} to customer due balance`
+                  : `Completed via ${paymentMethod.toUpperCase()}`),
               type: "receipt",
               href: data.receiptUrl || `/receipt/${createdSummary.id}`,
               businessName,
@@ -635,11 +678,15 @@ export function PosPanel({
       setCouponCode("");
       setCouponInfo(null);
       setReferenceNo("");
+      setPaidAmountNow("0");
       setUpiConfirmed(false);
       setShowLargeQr(false);
       setIdempotencyKey(crypto.randomUUID());
+      setDuesRefreshKey((k) => k + 1);
       setMessage(
-        `Bill ${createdSummary.bill_number} completed for ${formatInr(createdSummary.total_amount)} (${paymentMethod.toUpperCase()}). Inventory deducted${data.receiptDelivery?.statusNote ? ` · ${data.receiptDelivery.statusNote}` : createdSummary.customer_phone_e164 ? " & receipt sent to customer portal" : ""}.`
+        (createdSummary.due_amount ?? 0) > 0
+          ? `Due Bill ${createdSummary.bill_number} saved for ${formatInr(createdSummary.total_amount)} (Paid now: ${formatInr(createdSummary.paid_amount ?? 0)} · Balance Due: ${formatInr(createdSummary.due_amount ?? 0)}). Added to Customer Due List${data.receiptDelivery?.statusNote ? ` · ${data.receiptDelivery.statusNote}` : ""}.`
+          : `Bill ${createdSummary.bill_number} completed for ${formatInr(createdSummary.total_amount)} (${paymentMethod.toUpperCase()}). Inventory deducted${data.receiptDelivery?.statusNote ? ` · ${data.receiptDelivery.statusNote}` : createdSummary.customer_phone_e164 ? " & receipt sent to customer portal" : ""}.`
       );
       await refreshSales();
     } catch {
@@ -1043,7 +1090,9 @@ export function PosPanel({
                     : ""}
                 </p>
                 <p className="font-semibold uppercase text-slate-600 dark:text-slate-300">
-                  Paid via {receiptSale.payment_method}
+                  {(receiptSale.due_amount ?? 0) > 0
+                    ? `Due Pending (${formatInr(receiptSale.due_amount ?? 0)})`
+                    : `Paid via ${receiptSale.payment_method}`}
                 </p>
               </div>
             )}
@@ -1096,9 +1145,27 @@ export function PosPanel({
                 </div>
               )}
               <div className="flex justify-between text-base font-extrabold">
-                <span>Grand Total ({receiptSale.payment_method.toUpperCase()})</span>
+                <span>
+                  Grand Total (
+                  {(receiptSale.due_amount ?? 0) > 0
+                    ? "PAY LATER / DUE"
+                    : receiptSale.payment_method.toUpperCase()}
+                  )
+                </span>
                 <span>{formatInr(receiptSale.total_amount)}</span>
               </div>
+              {(receiptSale.due_amount ?? 0) > 0 && (
+                <div className="space-y-1 rounded-lg border border-amber-300 bg-amber-50/80 px-2.5 py-2 text-xs dark:border-amber-700 dark:bg-amber-950/30">
+                  <div className="flex justify-between text-emerald-700 dark:text-emerald-300">
+                    <span>Paid So Far</span>
+                    <span>{formatInr(receiptSale.paid_amount ?? 0)}</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-amber-800 dark:text-amber-300">
+                    <span>Balance Due</span>
+                    <span>{formatInr(receiptSale.due_amount ?? 0)}</span>
+                  </div>
+                </div>
+              )}
             </div>
             {receiptNoteDraft.trim() && (
               <div className="rounded-lg border border-orange-300/70 bg-orange-50/70 px-3 py-2 text-xs text-orange-950 dark:border-yellow-400/40 dark:bg-yellow-400/10 dark:text-yellow-100">
@@ -1110,7 +1177,8 @@ export function PosPanel({
               Thank you for choosing {businessName}! Powered by LocalLoop
             </p>
 
-            {receiptSale.payment_method === "upi" &&
+            {(receiptSale.payment_method === "upi" ||
+              (receiptSale.due_amount ?? 0) > 0) &&
               (ownerQrImage || upiId.trim()) && (
               <div className="flex flex-wrap items-center gap-4 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 dark:border-indigo-900 dark:bg-indigo-950/20">
                 {qrMode === "custom" && ownerQrImage ? (
@@ -1531,6 +1599,7 @@ export function PosPanel({
                   onChange={(e) => {
                     setPaymentMethod(e.target.value as typeof paymentMethod);
                     setUpiConfirmed(false);
+                    setPaidAmountNow("0");
                   }}
                   className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
                 >
@@ -1538,6 +1607,7 @@ export function PosPanel({
                   <option value="cash">Cash</option>
                   <option value="card">Card</option>
                   <option value="bank_transfer">Bank Transfer</option>
+                  <option value="due">Pay Later / Due (Udhaar)</option>
                   <option value="other">Other</option>
                 </select>
                 <Input
@@ -1749,6 +1819,60 @@ export function PosPanel({
                 </div>
               )}
 
+              {paymentMethod === "due" && (
+                <div className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50/70 p-3 text-xs dark:border-amber-700/60 dark:bg-amber-950/30">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-amber-900 dark:text-amber-200">
+                      Pay Later / Regular Customer Due (Udhaar)
+                    </span>
+                    <Badge variant="warning">
+                      Due: {formatInr(Math.max(0, grandTotal - Math.max(0, Math.min(grandTotal, Number(paidAmountNow) || 0))))}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                    The bill saves immediately, stock is deducted, and the remaining balance goes into this customer&apos;s Due List so they can check &amp; pay anytime.
+                  </p>
+                  {!customerName.trim() && !customerPhone.trim() && (
+                    <p className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+                      Required: Enter customer name or 10-digit mobile number above so we know whose due account to credit.
+                    </p>
+                  )}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-amber-900 dark:text-amber-200">
+                        Paid Now (₹) — leave 0 for full due
+                      </label>
+                      <Input
+                        type="number"
+                        min="0"
+                        max={grandTotal}
+                        step="0.01"
+                        value={paidAmountNow}
+                        onChange={(e) => setPaidAmountNow(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col justify-end rounded-lg border border-amber-200 bg-white/70 px-3 py-2 dark:border-amber-800 dark:bg-slate-900/50">
+                      <span className="text-[10px] text-slate-500">Added to Due Balance</span>
+                      <span className="text-sm font-bold text-amber-800 dark:text-amber-300">
+                        {formatInr(
+                          Math.max(
+                            0,
+                            Math.round(
+                              (grandTotal -
+                                Math.max(
+                                  0,
+                                  Math.min(grandTotal, Number(paidAmountNow) || 0)
+                                )) *
+                                100
+                            ) / 100
+                          )
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-1 rounded-xl bg-slate-50 p-3.5 text-xs dark:bg-slate-950">
                 <div className="flex justify-between">
                   <span>Subtotal</span>
@@ -1786,7 +1910,10 @@ export function PosPanel({
                   cart.length === 0 ||
                   (paymentMethod === "upi" &&
                     Boolean(ownerQrImage || upiId.trim()) &&
-                    !upiConfirmed)
+                    !upiConfirmed) ||
+                  (paymentMethod === "due" &&
+                    !customerName.trim() &&
+                    !customerPhone.trim())
                 }
               >
                 {busy
@@ -1795,7 +1922,9 @@ export function PosPanel({
                     ? `Mark Cash Collected & Complete Bill (${formatInr(grandTotal)})`
                     : paymentMethod === "upi"
                       ? `Confirm UPI Paid & Complete Bill (${formatInr(grandTotal)})`
-                      : `Complete Bill (${formatInr(grandTotal)})`}
+                      : paymentMethod === "due"
+                        ? `Save Due Bill & Add to Due List (${formatInr(Math.max(0, grandTotal - Math.max(0, Math.min(grandTotal, Number(paidAmountNow) || 0))))} due)`
+                        : `Complete Bill (${formatInr(grandTotal)})`}
               </Button>
             </form>
           </CardContent>
@@ -1845,6 +1974,14 @@ export function PosPanel({
         </Card>
       )}
 
+      {/* Customer Due Amount List (Pay Later / Udhaar) */}
+      <CustomerDuesCard
+        refreshTrigger={duesRefreshKey}
+        onSettled={() => {
+          void refreshSales();
+        }}
+      />
+
       {/* Recent Bills */}
       <Card>
         <CardHeader>
@@ -1862,13 +1999,19 @@ export function PosPanel({
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-semibold">{s.bill_number}</span>
-                    <Badge
-                      variant={
-                        s.payment_status === "paid" ? "success" : "danger"
-                      }
-                    >
-                      {s.payment_status}
-                    </Badge>
+                    {(s.due_amount ?? 0) > 0 ? (
+                      <Badge variant="warning">
+                        DUE {formatInr(s.due_amount ?? 0)}
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant={
+                          s.payment_status === "paid" ? "success" : "danger"
+                        }
+                      >
+                        {s.payment_status}
+                      </Badge>
+                    )}
                     <Badge variant="default">
                       {s.payment_method.toUpperCase()}
                     </Badge>

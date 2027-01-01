@@ -70,6 +70,11 @@ async function DigitalReceiptContent({
       payment_status,
       sold_at,
       notes,
+      payments (
+        amount,
+        payment_method,
+        paid_at
+      ),
       sale_items (
         id,
         item_type,
@@ -131,6 +136,15 @@ async function DigitalReceiptContent({
   const discount = Number(sale.discount_amount ?? 0);
   const tax = Number(sale.tax_amount ?? 0);
   const grandTotal = Number(sale.total_amount ?? 0);
+  const paymentsList = Array.isArray(sale.payments) ? sale.payments : [];
+  const paidAmount =
+    Math.round(
+      paymentsList.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) * 100
+    ) / 100;
+  const dueAmount =
+    sale.payment_status === "refunded"
+      ? 0
+      : Math.max(0, Math.round((grandTotal - paidAmount) * 100) / 100);
   const customGreeting =
     (typeof sale.notes === "string" && sale.notes.trim()) || defaultCustomNote;
 
@@ -183,13 +197,17 @@ async function DigitalReceiptContent({
               <div className="text-left sm:text-right">
                 <Badge
                   variant={
-                    sale.payment_status === "refunded" ? "warning" : "success"
+                    sale.payment_status === "refunded" || dueAmount > 0
+                      ? "warning"
+                      : "success"
                   }
                 >
                   <CheckCircle2 className="mr-1 h-3 w-3" />
                   {sale.payment_status === "refunded"
                     ? "REFUNDED BILL"
-                    : "PAID & VERIFIED"}
+                    : dueAmount > 0
+                      ? `DUE PENDING (${formatInr(dueAmount)})`
+                      : "PAID & VERIFIED"}
                 </Badge>
                 <p className="mt-2 font-mono text-sm font-bold text-slate-900 dark:text-white">
                   Bill #{sale.bill_number}
@@ -292,6 +310,18 @@ async function DigitalReceiptContent({
                 </span>
                 <span>{formatInr(grandTotal)}</span>
               </div>
+              {dueAmount > 0 && (
+                <>
+                  <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                    <span>Paid So Far</span>
+                    <span>{formatInr(paidAmount)}</span>
+                  </div>
+                  <div className="flex justify-between rounded-lg bg-orange-50 px-2.5 py-1.5 font-extrabold text-orange-700 dark:bg-yellow-400/15 dark:text-yellow-300">
+                    <span>Balance Due</span>
+                    <span>{formatInr(dueAmount)}</span>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Savings Celebration Pill */}
@@ -313,8 +343,9 @@ async function DigitalReceiptContent({
               </div>
             )}
 
-            {/* UPI Payment QR if applicable */}
-            {sale.payment_method === "upi" && (customQrImage || upiId) && (
+            {/* UPI Payment QR if applicable (UPI bill OR remaining due balance) */}
+            {(sale.payment_method === "upi" || dueAmount > 0) &&
+              (customQrImage || upiId) && (
               <div className="flex flex-wrap items-center gap-4 rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 dark:border-purple-500/35 dark:bg-purple-950/30">
                 {customQrImage ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -328,7 +359,7 @@ async function DigitalReceiptContent({
                     value={buildUpiPaymentUri({
                       upiId,
                       businessName,
-                      amount: grandTotal,
+                      amount: dueAmount > 0 ? dueAmount : grandTotal,
                       note: sale.bill_number,
                     })}
                     size={96}
@@ -336,10 +367,13 @@ async function DigitalReceiptContent({
                 )}
                 <div className="text-xs">
                   <p className="font-bold text-slate-900 dark:text-white">
-                    Pay / Verify via Shop UPI
+                    {dueAmount > 0
+                      ? `Pay Remaining Due (${formatInr(dueAmount)}) via UPI`
+                      : "Pay / Verify via Shop UPI"}
                   </p>
                   <p className="text-slate-600 dark:text-slate-300">
-                    Scan with any UPI app for {formatInr(grandTotal)}
+                    Scan with any UPI app for{" "}
+                    {formatInr(dueAmount > 0 ? dueAmount : grandTotal)}
                   </p>
                   {upiId && (
                     <p className="mt-0.5 font-mono text-[11px] text-blue-700 dark:text-yellow-300">
