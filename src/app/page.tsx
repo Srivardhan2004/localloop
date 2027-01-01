@@ -20,7 +20,9 @@ import {
 import { getCurrentUserContext } from "@/lib/auth/rbac";
 import { T } from "@/components/i18n/language-provider";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
+import { GsapDawnShowcase } from "@/components/landing/gsap-dawn-showcase";
 import { LandingAiBot } from "@/components/landing/landing-ai-bot";
+import { ThreeHeroStage } from "@/components/landing/three-hero-stage";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 
 export const instant = false;
@@ -191,27 +193,27 @@ export default async function HomePage() {
 
           <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
             <div className="space-y-6 lg:col-span-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1.5 text-xs font-bold tracking-wide uppercase text-blue-700 dark:border-purple-500/40 dark:bg-purple-500/15 dark:text-yellow-300">
+              <div className="ll-type-label inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-blue-700 dark:border-purple-500/40 dark:bg-purple-500/15 dark:text-yellow-300">
                 <Sparkles className="h-3.5 w-3.5 text-orange-500 dark:text-yellow-400" />
                 <T k="heroBadge" />
               </div>
 
-              <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-5xl lg:leading-[1.1]">
+              <h1 className="ll-type-display text-slate-900 dark:text-white">
                 <T k="heroTitleStart" />{" "}
-                <span className="bg-gradient-to-r from-[#2563eb] via-[#1d4ed8] to-[#f97316] bg-clip-text text-transparent dark:from-[#facc15] dark:via-[#fde047] dark:to-[#a855f7]">
+                <span className="text-blue-600 dark:text-yellow-400">
                   <T k="heroTitleHighlight" />
                 </span>{" "}
                 <T k="heroTitleEnd" />
               </h1>
 
-              <p className="max-w-xl text-base leading-relaxed text-slate-600 dark:text-[#d8ceeb] sm:text-lg">
+              <p className="ll-type-body max-w-xl">
                 <T k="heroSubtitle" />
               </p>
 
-              <div className="flex flex-wrap items-center gap-3.5 pt-1">
+              <div className="flex flex-wrap items-center gap-4 pt-2">
                 <Link
                   href="/register?type=business_owner"
-                  className="ll-cta-primary inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-sm font-bold transition"
+                  className="ll-cta-primary ll-btn-motion inline-flex min-h-[44px] items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold transition"
                 >
                   <Store className="h-4 w-4" />
                   <T k="createBusinessAccount" />
@@ -219,7 +221,7 @@ export default async function HomePage() {
                 </Link>
                 <Link
                   href="/login"
-                  className="ll-cta-accent inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-sm font-bold transition"
+                  className="ll-cta-accent ll-btn-motion inline-flex min-h-[44px] items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold transition"
                 >
                   <T k="signInNow" />
                 </Link>
@@ -241,52 +243,21 @@ export default async function HomePage() {
               </div>
             </div>
 
-            {/* Hero Showcase Card */}
+            {/* Three.js Interactive 3D Cursor-Tracking Hero Stage */}
             <div className="relative lg:col-span-6">
-              <div className="ll-card-surface relative overflow-hidden rounded-3xl border p-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/hero-localloop.jpg"
-                  alt="Local Indian business owner checking live stock analytics while a customer scans a LocalLoop loyalty and UPI payment QR"
-                  className="aspect-video w-full rounded-2xl object-cover ring-1 ring-slate-200 dark:ring-purple-500/35"
-                />
-                <div className="mt-3 grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-purple-500/25 dark:bg-[#090611]">
-                  <div>
-                    <p className="text-xs font-medium text-slate-500 dark:text-[#9e8ec2]">
-                      Stock &amp; Profit
-                    </p>
-                    <p className="text-sm font-bold text-slate-900 dark:text-white">
-                      Live Margin Tracking
-                    </p>
-                  </div>
-                  <div className="border-x border-slate-200 dark:border-purple-500/25">
-                    <p className="text-xs font-medium text-slate-500 dark:text-[#9e8ec2]">
-                      Checkout
-                    </p>
-                    <p className="text-sm font-bold text-blue-600 dark:text-yellow-400">
-                      Your Own UPI QR
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-medium text-slate-500 dark:text-[#9e8ec2]">
-                      Retention
-                    </p>
-                    <p className="text-sm font-bold text-orange-600 dark:text-purple-300">
-                      QR Loyalty &amp; Coupons
-                    </p>
-                  </div>
-                </div>
+              <div className="ll-card-surface relative overflow-hidden rounded-3xl border p-4 sm:p-6">
+                <ThreeHeroStage />
               </div>
             </div>
           </div>
         </section>
 
-        {/* Quick Portal Role Selector Banner */}
+        {/* Quick Portal Role Selector Banner (8-Point Grid) */}
         <section className="mx-auto -mt-6 max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="ll-card-surface grid gap-4 rounded-2xl border p-5 backdrop-blur-md sm:grid-cols-3">
+          <div className="ll-card-surface grid gap-4 rounded-2xl border p-4 backdrop-blur-md sm:grid-cols-3 sm:p-6">
             <Link
               href="/register?type=business_owner"
-              className="group flex items-start gap-3.5 rounded-xl border border-transparent p-3 transition hover:border-blue-200 hover:bg-blue-50/70 dark:hover:border-yellow-400/40 dark:hover:bg-purple-500/15"
+              className="ll-tactile group flex items-start gap-4 rounded-xl border border-transparent p-4 transition hover:border-blue-200 hover:bg-blue-50/70 dark:hover:border-yellow-400/40 dark:hover:bg-purple-500/15"
             >
               <div className="rounded-xl bg-blue-600 p-2.5 text-white shadow-sm dark:bg-yellow-400 dark:text-black">
                 <Building2 className="h-5 w-5" />
@@ -329,7 +300,7 @@ export default async function HomePage() {
                 <h2 className="font-bold text-slate-900 group-hover:text-emerald-700 dark:text-white dark:group-hover:text-emerald-300">
                   I Am a Customer →
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-[#c7b8e8]">
+                <p className="mt-1 text-xs text-slate-600 dark:text-[#c7b8e8]">
                   One free account for all your local shop loyalty cards, QR rewards, coupons &amp; bills.
                 </p>
               </div>
@@ -337,27 +308,34 @@ export default async function HomePage() {
           </div>
         </section>
 
+        {/* GSAP ScrollTrigger Night-to-Morning Experience */}
+        <div className="mt-12 sm:mt-16">
+          <GsapDawnShowcase />
+        </div>
+
         {/* How LocalLoop Helps Your Local Business (Visual Feature Showcases) */}
-        <section id="benefits" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <section id="benefits" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
-            <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-yellow-400">
+            <span className="ll-type-label text-blue-600 dark:text-yellow-400">
               Why Local Owners Choose LocalLoop
             </span>
-            <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+            <h2 className="ll-type-h2 mt-2 text-slate-900 dark:text-white">
               Two Problems Solved on One Easy Platform
             </h2>
-            <p className="mt-3 text-base text-slate-600 dark:text-[#c7b8e8]">
+            <p className="ll-type-body mt-4">
               Designed for busy shopkeepers and service owners — zero complex accounting jargon, crystal-clear daily numbers.
             </p>
           </div>
 
-          <div className="mt-14 space-y-16">
+          <div className="mt-16 space-y-16">
             {/* Showcase 1 */}
-            <div className="grid items-center gap-10 lg:grid-cols-12">
-              <div className="ll-card-surface overflow-hidden rounded-3xl border p-3 lg:col-span-6">
+            <div className="grid items-center gap-8 lg:grid-cols-12">
+              <div className="ll-card-surface overflow-hidden rounded-3xl border p-4 lg:col-span-6">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/images/inventory-growth.jpg"
+                  loading="lazy"
+                  decoding="async"
                   alt="LocalLoop retail inventory value, profit growth analytics, and expiry alert dashboard illustration"
                   className="aspect-[4/3] w-full rounded-2xl object-cover"
                 />
@@ -429,10 +407,12 @@ export default async function HomePage() {
                   </li>
                 </ul>
               </div>
-              <div className="ll-card-surface order-1 overflow-hidden rounded-3xl border p-3 lg:order-2 lg:col-span-6">
+              <div className="ll-card-surface order-1 overflow-hidden rounded-3xl border p-4 lg:order-2 lg:col-span-6">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/images/pos-qr-feature.jpg"
+                  loading="lazy"
+                  decoding="async"
                   alt="Smartphone showing digital customer loyalty rewards and UPI QR checkout at a local retail counter"
                   className="aspect-[4/3] w-full rounded-2xl object-cover"
                 />
@@ -457,11 +437,11 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {CATEGORIES.map((category) => (
                 <div
                   key={category.name}
-                  className="ll-card-surface flex flex-col justify-between rounded-2xl border p-6 transition hover:-translate-y-0.5 hover:border-blue-400 dark:hover:border-yellow-400/60"
+                  className="ll-card-surface ll-tactile flex flex-col justify-between rounded-2xl border p-6 transition hover:-translate-y-0.5 hover:border-blue-400 dark:hover:border-yellow-400/60"
                 >
                   <div>
                     <span
@@ -508,7 +488,7 @@ export default async function HomePage() {
           </div>
 
           <div className="mt-10 grid gap-6 md:grid-cols-3">
-            <div className="ll-card-surface rounded-2xl border p-6">
+            <div className="ll-card-surface ll-tactile rounded-2xl border p-6">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-sm font-bold text-white dark:bg-purple-600">
                 1
               </div>
@@ -522,7 +502,7 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="ll-card-surface rounded-2xl border p-6">
+            <div className="ll-card-surface ll-tactile rounded-2xl border p-6">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-500 text-sm font-bold text-white dark:bg-yellow-400 dark:text-black">
                 2
               </div>
@@ -537,7 +517,7 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="ll-card-surface rounded-2xl border p-6">
+            <div className="ll-card-surface ll-tactile rounded-2xl border p-6">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-sm font-bold text-white dark:bg-emerald-500 dark:text-black">
                 3
               </div>
@@ -573,7 +553,7 @@ export default async function HomePage() {
               {MEMBERSHIP_TIERS.map((tier) => (
                 <div
                   key={tier.name}
-                  className={`ll-card-surface relative flex flex-col justify-between rounded-3xl border p-7 ${
+                  className={`ll-card-surface ll-tactile relative flex flex-col justify-between rounded-3xl border p-6 ${
                     tier.popular
                       ? "border-blue-500 ring-2 ring-blue-500/20 dark:border-yellow-400 dark:ring-yellow-400/30"
                       : ""

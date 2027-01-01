@@ -37,12 +37,12 @@ export function CardHeader({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("p-6 pb-3", className)} {...props} />;
+  return <div className={cn("p-4 pb-2 sm:p-6 sm:pb-3", className)} {...props} />;
 }
 
 export function CardContent({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("p-6 pt-2", className)} {...props} />;
+  return <div className={cn("p-4 pt-2 sm:p-6 sm:pt-2", className)} {...props} />;
 }

@@ -3,8 +3,54 @@
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ============================================================================
+   DESIGN SYSTEM LOCK:
+   1. 8-Point Grid Spacing Tokens (8, 16, 24, 32, 40, 48, 64, 80, 96 px)
+   2. 60-30-10 Color Discipline (60% Base, 30% Structural Surface, 10% Accent)
+   3. Editorial Type Scale (Large Display Headline · Calm Body · Clear Labels)
+   ============================================================================ */
+:root {
+  --ll-space-1: 0.5rem;   /* 8px  */
+  --ll-space-2: 1rem;     /* 16px */
+  --ll-space-3: 1.5rem;   /* 24px */
+  --ll-space-4: 2rem;     /* 32px */
+  --ll-space-5: 2.5rem;   /* 40px */
+  --ll-space-6: 3rem;     /* 48px */
+  --ll-space-8: 4rem;     /* 64px */
+  --ll-space-10: 5rem;    /* 80px */
+  --ll-space-12: 6rem;    /* 96px */
+}
+
+.ll-type-display {
+  font-size: clamp(2.25rem, 4.4vw, 4rem);
+  line-height: 1.07;
+  letter-spacing: -0.032em;
+  font-weight: 800;
+}
+
+.ll-type-h2 {
+  font-size: clamp(1.625rem, 2.8vw, 2.375rem);
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+  font-weight: 800;
+}
+
+.ll-type-body {
+  font-size: clamp(0.95rem, 1.1vw, 1.0625rem);
+  line-height: 1.65;
+  color: var(--ll-text-muted);
+}
+
+.ll-type-label {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 
 /* ============================================================================
@@ -525,8 +571,46 @@ html[data-theme="dark"] .ll-cta-accent {
 }
 
 .ll-btn-motion:active:not(:disabled) {
-  --ll-scale: 0.96;
-  transition-duration: 90ms;
+  --ll-scale: 0.965;
+  transition-duration: 85ms;
+}
+
+@keyframes llClickRipple {
+  from {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.35;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(4);
+    opacity: 0;
+  }
+}
+
+.ll-click-ripple {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, transparent 70%);
+  animation: llClickRipple 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Tactile Press & Surface Feedback for interactive cards & list tiles */
+.ll-tactile {
+  transition:
+    transform 180ms var(--ll-ease-spring),
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.ll-tactile:active {
+  transform: scale(0.985);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* 06. Mouse Spotlight Card */
@@ -675,6 +759,8 @@ html[data-theme="dark"] .ll-cta-accent {
 
 @media (prefers-reduced-motion: reduce) {
   .ll-btn-motion,
+  .ll-click-ripple,
+  .ll-tactile,
   .ll-spotlight-card,
   .ll-spotlight-card::before,
   .ll-expand-grid,

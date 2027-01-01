@@ -1,4 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource/plus-jakarta-sans/400.css";
+import "@fontsource/plus-jakarta-sans/500.css";
+import "@fontsource/plus-jakarta-sans/600.css";
+import "@fontsource/plus-jakarta-sans/700.css";
+import "@fontsource/plus-jakarta-sans/800.css";
+import "@fontsource/jetbrains-mono/500.css";
+import "@fontsource/jetbrains-mono/700.css";
 import { LanguageProvider } from "@/components/i18n/language-provider";
 import { PwaInstallBanner } from "@/components/pwa/pwa-install-banner";
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -46,7 +53,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-full flex flex-col bg-[var(--ll-bg)] font-sans text-[var(--ll-text)] transition-colors duration-200 selection:bg-[var(--ll-accent)] selection:text-[var(--ll-accent-ink)]">
+      <body className="min-h-full overflow-x-clip flex flex-col bg-[var(--ll-bg)] font-sans text-[var(--ll-text)] transition-colors duration-200 selection:bg-[var(--ll-accent)] selection:text-[var(--ll-accent-ink)]">
         <ThemeProvider>
           <LanguageProvider>
             {children}
