@@ -54,21 +54,24 @@
 }
 
 /* ============================================================================
-   LIGHT THEME: Crisp White · Cobalt Blue · Bright Orange
+   LIGHT THEME (60-30-10 Architectural Balance):
+   - 60% Dominant Canvas: Crisp Mist White (#F4F6FB)
+   - 30% Structural Surface & Ink: Pure White Panels (#FFFFFF) · Soft Slate (#EAEFF7) · Deep Ink (#0A0F1E)
+   - 10% Focused Brand Accent: Cobalt Blue (#2563EB) · Warm Saffron Orange (#F97316)
    ============================================================================ */
 :root,
 html[data-theme="light"] {
   color-scheme: light;
-  --ll-bg: #ffffff;
-  --ll-bg-subtle: #f8fafc;
+  --ll-bg: #f4f6fb;
+  --ll-bg-subtle: #eaeff7;
   --ll-surface: #ffffff;
   --ll-surface-2: #f8fafc;
-  --ll-surface-muted: #f1f5f9;
+  --ll-surface-muted: #edf2f8;
   --ll-surface-input: #ffffff;
   --ll-sidebar: #ffffff;
-  --ll-header: rgba(255, 255, 255, 0.92);
-  --ll-border: #e2e8f0;
-  --ll-border-strong: rgba(37, 99, 235, 0.3);
+  --ll-header: rgba(255, 255, 255, 0.94);
+  --ll-border: #dde5f0;
+  --ll-border-strong: rgba(37, 99, 235, 0.35);
   --ll-text: #0a0f1e;
   --ll-text-muted: #475569;
   --ll-text-subtle: #64748b;
@@ -81,9 +84,9 @@ html[data-theme="light"] {
   --ll-accent-soft: rgba(249, 115, 22, 0.12);
   --ll-accent-ink: #ffffff;
   --ll-ring: rgba(37, 99, 235, 0.25);
-  --ll-spot-a: rgba(37, 99, 235, 0.09);
-  --ll-spot-b: rgba(249, 115, 22, 0.07);
-  --ll-card-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --ll-spot-a: rgba(37, 99, 235, 0.08);
+  --ll-spot-b: rgba(249, 115, 22, 0.06);
+  --ll-card-shadow: 0 12px 30px -12px rgba(15, 23, 42, 0.09), 0 1px 3px rgba(15, 23, 42, 0.05);
   --ll-btn-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.35);
   --ll-cta-shadow: 0 8px 20px -6px rgba(249, 115, 22, 0.38);
 }
@@ -131,10 +134,14 @@ html[data-theme="dark"] {
   }
 
   html[data-theme="light"] body {
+    /* Intentional 60-30-10 Background Architecture:
+       60% #F4F6FB crisp canvas · 30% #E9EFF8 structured tone · 10% subtle Cobalt/Orange accent horizon */
+    background-color: #f4f6fb;
     background-image:
-      radial-gradient(circle at 8% 8%, rgba(37, 99, 235, 0.07), transparent 40%),
-      radial-gradient(circle at 92% 14%, rgba(249, 115, 22, 0.06), transparent 42%),
-      radial-gradient(circle at 50% 94%, rgba(37, 99, 235, 0.05), transparent 48%);
+      linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(244, 246, 251, 0.94) 58%, rgba(233, 239, 248, 0.98) 100%),
+      linear-gradient(90deg, rgba(37, 99, 235, 0.07) 0%, rgba(37, 99, 235, 0.02) 65%, rgba(249, 115, 22, 0.07) 100%),
+      repeating-linear-gradient(to right, rgba(15, 23, 42, 0.025) 0 1px, transparent 1px 64px),
+      repeating-linear-gradient(to bottom, rgba(15, 23, 42, 0.025) 0 1px, transparent 1px 64px);
     background-attachment: fixed;
   }
 

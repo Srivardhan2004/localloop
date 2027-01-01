@@ -185,11 +185,9 @@ export default async function HomePage() {
       </header>
 
       <main>
-        {/* Hero Section */}
-        <section className="relative overflow-hidden border-b border-slate-200 py-14 dark:border-purple-500/20 sm:py-20">
-          {/* Ambient Glows */}
-          <div className="pointer-events-none absolute -top-28 -left-24 h-96 w-96 rounded-full bg-blue-500/10 blur-3xl dark:bg-purple-600/20" />
-          <div className="pointer-events-none absolute top-1/4 right-0 h-96 w-96 rounded-full bg-orange-400/10 blur-3xl dark:bg-yellow-400/10" />
+        {/* Hero Section (60-30-10 Balanced Canvas · Subtle 10% Accent Top Rule) */}
+        <section className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-white/70 via-[#f4f6fb] to-[#eaeff7] py-16 dark:border-purple-500/20 dark:from-[#08060e] dark:via-[#0b0714] dark:to-[#050508] sm:py-24">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#2563eb] via-[#1d4ed8] to-[#f97316] opacity-90 dark:from-[#8b5cf6] dark:via-[#facc15] dark:to-[#8b5cf6]" />
 
           <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
             <div className="space-y-6 lg:col-span-6">
