@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Ban, Eye, RotateCcw, Search, Users } from "lucide-react";
+import { Ban, Download, Eye, RotateCcw, Search, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -167,7 +167,17 @@ export function CustomersMonitoringPanel() {
             <Users className="h-4 w-4 text-indigo-600" />
             <h2 className="font-semibold">Registered Platform Customers</h2>
           </div>
-          <Badge variant="info">{filtered.length} shown</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/api/admin/export?scope=customers"
+              download
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-purple-500/35 dark:bg-[#090611] dark:text-yellow-300 dark:hover:bg-purple-500/15"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download Customers Excel (.xlsx)
+            </a>
+            <Badge variant="info">{filtered.length} shown</Badge>
+          </div>
         </div>
         <div className="relative">
           <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-slate-400" />

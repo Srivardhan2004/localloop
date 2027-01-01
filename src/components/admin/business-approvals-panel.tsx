@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   Ban,
+  Download,
   Eye,
   RotateCcw,
   Search,
@@ -184,7 +185,25 @@ export function BusinessApprovalsPanel({
               accounts if needed.
             </p>
           </div>
-          <Badge variant="info">{filtered.length} shown</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/api/admin/export?scope=businesses"
+              download
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-purple-500/35 dark:bg-[#090611] dark:text-yellow-300 dark:hover:bg-purple-500/15"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Businesses (.xlsx)
+            </a>
+            <a
+              href="/api/admin/export?scope=staff"
+              download
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-purple-500/35 dark:bg-[#090611] dark:text-emerald-300 dark:hover:bg-purple-500/15"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Staff (.xlsx)
+            </a>
+            <Badge variant="info">{filtered.length} shown</Badge>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">

@@ -1,5 +1,12 @@
 import Link from "next/link";
-import { ArrowRight, MessageCircle, Smartphone, Users } from "lucide-react";
+import {
+  ArrowRight,
+  Download,
+  FileSpreadsheet,
+  MessageCircle,
+  Smartphone,
+  Users,
+} from "lucide-react";
 import { AdminAiAdvisorPanel } from "@/components/admin/admin-ai-advisor-panel";
 import {
   BusinessApprovalsPanel,
@@ -364,6 +371,60 @@ export default async function SuperAdminDashboardPage() {
             Open OTP &amp; Login Logs
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
+        </CardContent>
+      </Card>
+
+      <Card className="mb-6 border-emerald-200 dark:border-purple-500/35">
+        <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
+          <div className="flex items-start gap-3">
+            <div className="ll-logo-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+              <FileSpreadsheet className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                Super Admin Excel Directory Export (.xlsx)
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-[#c7b8e8]">
+                Download live Excel spreadsheets of all Customers (App &amp;
+                Walk-in CRM), Business Owners &amp; Shops, and Business Staff.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/api/admin/export?scope=all"
+              download
+              className="ll-cta-primary inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold"
+            >
+              <Download className="h-3.5 w-3.5" />
+              All Data (3-Sheet .xlsx)
+            </a>
+            <a
+              href="/api/admin/export?scope=customers"
+              download
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-purple-500/35 dark:bg-[#090611] dark:text-yellow-300 dark:hover:bg-purple-500/15"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Customers (.xlsx)
+            </a>
+            <a
+              href="/api/admin/export?scope=businesses"
+              download
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-purple-500/35 dark:bg-[#090611] dark:text-yellow-300 dark:hover:bg-purple-500/15"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Businesses &amp; Owners (.xlsx)
+            </a>
+            <a
+              href="/api/admin/export?scope=staff"
+              download
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-purple-500/35 dark:bg-[#090611] dark:text-yellow-300 dark:hover:bg-purple-500/15"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Staff Roster (.xlsx)
+            </a>
+          </div>
         </CardContent>
       </Card>
 
