@@ -636,22 +636,43 @@ export function CategoryWorkspace({
       )}
 
       {blueprint.kind === "medical" && (
-        <Card className="border-indigo-200 bg-indigo-50/40 dark:border-indigo-900 dark:bg-indigo-950/20">
-          <CardContent className="flex items-start gap-3 pt-5 pb-5 text-sm">
-            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" />
-            <div>
-              <p className="font-semibold">
-                Pharmaceutical Safety & Compliance Mode Active
-              </p>
-              <p className="text-xs text-slate-600 dark:text-slate-300">
-                Batch tracking, expired/recalled medicine blocking, and
-                prescription restriction flags are enforced across upcoming
-                inventory & billing phases. Patient medical histories are not
-                stored.
-              </p>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+              Live Medical Store &amp; Pharmacy Operations
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/vendor/medical">
+                <Button size="sm">Open Medicines &amp; Compliance</Button>
+              </Link>
+              <Link href="/vendor/expiry">
+                <Button size="sm" variant="outline">
+                  Expiry Alert Centre
+                </Button>
+              </Link>
+              <Link href="/vendor/services">
+                <Button size="sm" variant="outline">
+                  Customer Order Bookings
+                </Button>
+              </Link>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+          <Card className="border-indigo-200 bg-indigo-50/40 dark:border-indigo-900 dark:bg-indigo-950/20">
+            <CardContent className="flex items-start gap-3 pt-5 pb-5 text-sm">
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" />
+              <div>
+                <p className="font-semibold">
+                  Pharmaceutical Safety &amp; Compliance Mode Active
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Batch tracking, expired/recalled medicine blocking, and
+                  prescription restriction flags are enforced across inventory
+                  and billing. Patient medical histories are not stored.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       {/* Upcoming Category Modules Roadmap */}

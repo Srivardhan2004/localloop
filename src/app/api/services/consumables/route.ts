@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServiceActorContext } from "@/lib/services/access";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createConsumableSchema } from "@/lib/validators/phase8";
 
 export async function POST(request: Request) {
@@ -31,9 +31,9 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const supabase = await createClient();
+  const admin = createAdminClient();
 
-  const { data: consumable, error } = await supabase
+  const { data: consumable, error } = await admin
     .from("service_consumables")
     .insert({
       business_id: access.actor.businessId,

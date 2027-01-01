@@ -10,10 +10,10 @@ import {
 } from "@/components/services/services-panel";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireRole } from "@/lib/auth/rbac";
+import { listOrderBookingsForBusiness } from "@/lib/bookings/order-bookings";
 import { getCategoryBlueprint } from "@/lib/business/categories";
 import { computeServiceAnalytics } from "@/lib/services/metrics";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 
 export const instant = false;
 
@@ -40,48 +40,49 @@ export default async function VendorServicesPage() {
     );
   }
 
-  const supabase = await createClient();
   const admin = createAdminClient();
 
-  const [catRes, vehRes, apptRes, recRes, consRes, staffRes] = await Promise.all([
-    supabase
-      .from("service_catalogue")
-      .select("*")
-      .eq("business_id", primaryBusiness.id)
-      .eq("is_active", true)
-      .order("name", { ascending: true }),
-    supabase
-      .from("vehicles")
-      .select("*")
-      .eq("business_id", primaryBusiness.id)
-      .order("created_at", { ascending: false })
-      .limit(100),
-    supabase
-      .from("appointments")
-      .select("*")
-      .eq("business_id", primaryBusiness.id)
-      .order("scheduled_at", { ascending: true })
-      .limit(50),
-    supabase
-      .from("service_records")
-      .select("*")
-      .eq("business_id", primaryBusiness.id)
-      .order("performed_at", { ascending: false })
-      .limit(50),
-    supabase
-      .from("service_consumables")
-      .select("*")
-      .eq("business_id", primaryBusiness.id)
-      .order("purchased_at", { ascending: false })
-      .limit(30),
-    admin
-      .from("business_employees")
-      .select(
-        "id, role_title, user_profiles!business_employees_user_id_fkey(full_name)"
-      )
-      .eq("business_id", primaryBusiness.id)
-      .eq("status", "active"),
-  ]);
+  const [catRes, vehRes, apptRes, recRes, consRes, staffRes, orderBookings] =
+    await Promise.all([
+      admin
+        .from("service_catalogue")
+        .select("*")
+        .eq("business_id", primaryBusiness.id)
+        .eq("is_active", true)
+        .order("name", { ascending: true }),
+      admin
+        .from("vehicles")
+        .select("*")
+        .eq("business_id", primaryBusiness.id)
+        .order("created_at", { ascending: false })
+        .limit(100),
+      admin
+        .from("appointments")
+        .select("*")
+        .eq("business_id", primaryBusiness.id)
+        .order("scheduled_at", { ascending: true })
+        .limit(50),
+      admin
+        .from("service_records")
+        .select("*")
+        .eq("business_id", primaryBusiness.id)
+        .order("performed_at", { ascending: false })
+        .limit(50),
+      admin
+        .from("service_consumables")
+        .select("*")
+        .eq("business_id", primaryBusiness.id)
+        .order("purchased_at", { ascending: false })
+        .limit(30),
+      admin
+        .from("business_employees")
+        .select(
+          "id, role_title, user_profiles!business_employees_user_id_fkey(full_name)"
+        )
+        .eq("business_id", primaryBusiness.id)
+        .eq("status", "active"),
+      listOrderBookingsForBusiness(primaryBusiness.id),
+    ]);
 
   const staff: StaffMemberOption[] = (staffRes.data ?? []).map((e) => {
     const prof = Array.isArray(e.user_profiles)
@@ -131,6 +132,7 @@ export default async function VendorServicesPage() {
         initialAppointments={(apptRes.data ?? []) as AppointmentRow[]}
         initialRecords={(recRes.data ?? []) as ServiceRecordRow[]}
         initialConsumables={(consRes.data ?? []) as ConsumableRow[]}
+        initialOrderBookings={orderBookings}
         staff={staff}
         initialAnalytics={analytics}
         migrationMissing={Boolean(catRes.error)}

@@ -64,6 +64,7 @@ const BLUEPRINTS: Record<CategoryDashboardKind, CategoryModuleBlueprint> = {
       { label: "Expiry Alert Centre", href: "/vendor/expiry" },
       { label: "Suppliers & Purchases", href: "/vendor/purchases" },
       { label: "POS Billing", href: "/vendor/pos" },
+      { label: "Customer Bookings", href: "/vendor/services" },
       { label: "Expenses & Profit", href: "/vendor/expenses" },
       { label: "Customers CRM", href: "/vendor/customers" },
       { label: "Loyalty & Coupons", href: "/vendor/loyalty" },
@@ -108,6 +109,7 @@ const BLUEPRINTS: Record<CategoryDashboardKind, CategoryModuleBlueprint> = {
       { label: "Variants & Stock", href: "/vendor/inventory" },
       { label: "Suppliers & Purchases", href: "/vendor/purchases" },
       { label: "POS Billing", href: "/vendor/pos" },
+      { label: "Customer Bookings", href: "/vendor/services" },
       { label: "Expenses & Profit", href: "/vendor/expenses" },
       { label: "Customers CRM", href: "/vendor/customers" },
       { label: "Loyalty & Coupons", href: "/vendor/loyalty" },
@@ -147,6 +149,7 @@ const BLUEPRINTS: Record<CategoryDashboardKind, CategoryModuleBlueprint> = {
       { label: "Inventory", href: "/vendor/inventory" },
       { label: "Suppliers & Purchases", href: "/vendor/purchases" },
       { label: "POS Billing", href: "/vendor/pos" },
+      { label: "Customer Bookings", href: "/vendor/services" },
       { label: "Expenses & Profit", href: "/vendor/expenses" },
       { label: "Customers CRM", href: "/vendor/customers" },
       { label: "Loyalty & Coupons", href: "/vendor/loyalty" },
@@ -260,6 +263,7 @@ const BLUEPRINTS: Record<CategoryDashboardKind, CategoryModuleBlueprint> = {
     defaultNav: [
       { label: "Overview", href: "/vendor" },
       { label: "POS Billing", href: "/vendor/pos" },
+      { label: "Customer Bookings", href: "/vendor/services" },
       { label: "Expenses & Profit", href: "/vendor/expenses" },
       { label: "Customers CRM", href: "/vendor/customers" },
       { label: "Loyalty & Coupons", href: "/vendor/loyalty" },
@@ -302,6 +306,7 @@ const BLUEPRINTS: Record<CategoryDashboardKind, CategoryModuleBlueprint> = {
       { label: "Expiry Alert Centre", href: "/vendor/expiry" },
       { label: "Suppliers & Purchases", href: "/vendor/purchases" },
       { label: "POS Billing", href: "/vendor/pos" },
+      { label: "Customer Bookings", href: "/vendor/services" },
       { label: "Expenses & Profit", href: "/vendor/expenses" },
       { label: "Customers CRM", href: "/vendor/customers" },
       { label: "Loyalty & Coupons", href: "/vendor/loyalty" },
@@ -337,7 +342,10 @@ const BLUEPRINTS: Record<CategoryDashboardKind, CategoryModuleBlueprint> = {
     ],
     defaultNav: [
       { label: "Overview", href: "/vendor" },
+      { label: "Stock & Ingredients", href: "/vendor/inventory" },
+      { label: "Expiry Alert Centre", href: "/vendor/expiry" },
       { label: "POS Billing", href: "/vendor/pos" },
+      { label: "Customer Bookings", href: "/vendor/services" },
       { label: "Expenses & Profit", href: "/vendor/expenses" },
       { label: "Customers CRM", href: "/vendor/customers" },
       { label: "Loyalty & Coupons", href: "/vendor/loyalty" },
@@ -425,11 +433,13 @@ export function getPermittedEmployeeTiles(
           ? "Manage Wash Queue"
           : kind === "gym"
             ? "Gym Members & Check-In"
-            : "Appointments & Service Logs",
+            : kind === "salon"
+              ? "Appointments & Service Logs"
+              : "Customer Bookings & Orders",
       description:
         kind === "gym"
           ? "Check in members and review renewal status."
-          : "Assign staff and update ongoing customer service status.",
+          : "Manage customer appointment requests, order bookings, and ongoing service status.",
       href: kind === "gym" ? "/employee/gym" : "/employee/services",
     },
     {

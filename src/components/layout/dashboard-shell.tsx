@@ -103,7 +103,7 @@ export function DashboardShell({
             <OnlineStatusBar />
           </div>
         </header>
-        <main className="p-6">{children}</main>
+        <main className="p-6 pb-24 md:pb-8">{children}</main>
       </div>
 
       <FloatingAiWidget role={role} />

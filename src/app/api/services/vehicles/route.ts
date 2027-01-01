@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServiceActorContext } from "@/lib/services/access";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 import { createVehicleSchema } from "@/lib/validators/phase8";
 
 export async function POST(request: Request) {
@@ -29,7 +28,6 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const supabase = await createClient();
   const admin = createAdminClient();
 
   // Ensure CRM customer link exists for this phone
@@ -64,7 +62,7 @@ export async function POST(request: Request) {
     customerLinkId = createdLink?.id ?? null;
   }
 
-  const { data: vehicle, error } = await supabase
+  const { data: vehicle, error } = await admin
     .from("vehicles")
     .insert({
       business_id: access.actor.businessId,

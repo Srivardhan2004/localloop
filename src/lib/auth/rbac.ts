@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { ACTIVE_BUSINESS_COOKIE } from "@/lib/billing/owner-quota";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -398,6 +398,37 @@ export async function requireRole(requiredRole: AppRole): Promise<CurrentUserCon
   }
 
   return context;
+}
+
+/**
+ * Returns true when an API route or server page is invoked from /employee/*
+ * (or when the user has no owned business), ensuring Super Admin and dual-role
+ * owners resolve to their active employee assignment instead of colliding with /vendor.
+ */
+export async function preferEmployeePortalActor(
+  ctx: CurrentUserContext
+): Promise<boolean> {
+  const hasEmployee = ctx.employeeAssignments.some((a) => a.status === "active");
+  if (!hasEmployee) return false;
+  const hasOwnerBiz =
+    hasRequiredRole(ctx.roles, "business_owner") &&
+    ctx.ownedBusinesses.length > 0;
+  if (!hasOwnerBiz) return true;
+
+  try {
+    const hdrs = await headers();
+    const currentPath = hdrs.get("x-current-path") ?? "";
+    if (currentPath.startsWith("/employee")) return true;
+    const referer = hdrs.get("referer") ?? "";
+    if (referer) {
+      const refPath = new URL(referer).pathname;
+      if (refPath.startsWith("/employee")) return true;
+    }
+  } catch {
+    // Running outside Next.js request context (e.g., unit tests)
+  }
+
+  return false;
 }
 
 export { getDashboardPathForRoles };

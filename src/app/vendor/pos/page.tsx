@@ -12,7 +12,7 @@ import {
   getInventoryActorContext,
 } from "@/lib/inventory/access";
 import { computeSalesProfitSummary } from "@/lib/sales/billing";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const instant = false;
 
@@ -39,7 +39,7 @@ export default async function VendorPosPage() {
     );
   }
 
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const [invAccess, salesRes, refundsRes] = await Promise.all([
     getInventoryActorContext(),
     supabase

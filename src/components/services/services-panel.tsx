@@ -7,6 +7,7 @@ import {
   Calendar,
   Car,
   CheckCircle2,
+  Package,
   Plus,
   Scissors,
   Star,
@@ -15,6 +16,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import type {
+  CustomerOrderBooking,
+  OrderBookingStatus,
+} from "@/lib/bookings/order-bookings";
 import type { ServiceAnalyticsSummary } from "@/lib/services/metrics";
 
 export interface ServiceCatalogueItem {
@@ -88,6 +93,7 @@ export function ServicesPanel({
   initialAppointments,
   initialRecords,
   initialConsumables,
+  initialOrderBookings = [],
   staff,
   initialAnalytics,
   migrationMissing = false,
@@ -99,12 +105,15 @@ export function ServicesPanel({
   initialAppointments: AppointmentRow[];
   initialRecords: ServiceRecordRow[];
   initialConsumables: ConsumableRow[];
+  initialOrderBookings?: CustomerOrderBooking[];
   staff: StaffMemberOption[];
   initialAnalytics: ServiceAnalyticsSummary;
   migrationMissing?: boolean;
 }) {
   const router = useRouter();
   const isCarWash = categorySlug === "car_wash";
+  const isRetailOrGeneral =
+    categorySlug !== "salon" && categorySlug !== "car_wash";
 
   const [catalogue, setCatalogue] =
     useState<ServiceCatalogueItem[]>(initialCatalogue);
@@ -114,12 +123,20 @@ export function ServicesPanel({
   const [records, setRecords] = useState<ServiceRecordRow[]>(initialRecords);
   const [consumables, setConsumables] =
     useState<ConsumableRow[]>(initialConsumables);
+  const [orderBookings, setOrderBookings] =
+    useState<CustomerOrderBooking[]>(initialOrderBookings);
   const [analytics, setAnalytics] =
     useState<ServiceAnalyticsSummary>(initialAnalytics);
 
   const [tab, setTab] = useState<
-    "complete" | "appointments" | "vehicles" | "catalogue" | "staff"
-  >(isCarWash ? "complete" : "appointments");
+    "complete" | "appointments" | "orders" | "vehicles" | "catalogue" | "staff"
+  >(
+    isRetailOrGeneral && initialOrderBookings.length > 0
+      ? "orders"
+      : isCarWash
+        ? "complete"
+        : "appointments"
+  );
 
   // Record Completion State
   const [recServiceId, setRecServiceId] = useState(
@@ -203,7 +220,34 @@ export function ServicesPanel({
       if (data.consumables) setConsumables(data.consumables);
       if (data.analytics) setAnalytics(data.analytics);
     }
+    const orderRes = await fetch("/api/services/order-bookings");
+    if (orderRes.ok) {
+      const orderJson = (await orderRes.json()) as {
+        orderBookings?: CustomerOrderBooking[];
+      };
+      if (orderJson.orderBookings) setOrderBookings(orderJson.orderBookings);
+    }
     router.refresh();
+  }
+
+  async function updateCustomerOrderStatus(
+    bookingId: string,
+    status: OrderBookingStatus
+  ) {
+    setError(null);
+    setMessage(null);
+    const res = await fetch("/api/services/order-bookings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bookingId, status }),
+    });
+    if (!res.ok) {
+      const j = (await res.json()) as { error?: string };
+      setError(j.error ?? "Failed to update order booking.");
+      return;
+    }
+    setMessage(`Order booking updated to ${status}.`);
+    await refreshAll();
   }
 
   function handleSelectServiceForRecord(serviceId: string) {
@@ -519,6 +563,14 @@ export function ServicesPanel({
         >
           <Calendar className="h-4 w-4" />
           Appointments ({appointments.length})
+        </Button>
+        <Button
+          size="sm"
+          variant={tab === "orders" ? "primary" : "outline"}
+          onClick={() => setTab("orders")}
+        >
+          <Package className="h-4 w-4" />
+          Order Bookings ({orderBookings.length})
         </Button>
         <Button
           size="sm"
@@ -1178,6 +1230,120 @@ export function ServicesPanel({
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {/* CUSTOMER ORDER BOOKING REQUESTS TAB */}
+      {tab === "orders" && (
+        <Card>
+          <CardHeader>
+            <h2 className="font-semibold">
+              Customer Product Order Bookings ({orderBookings.length})
+            </h2>
+            <p className="text-xs text-slate-500">
+              Confirm pickup or delivery orders placed by customers from their
+              LocalLoop Customer Dashboard
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-3 text-xs">
+            {orderBookings.length === 0 ? (
+              <p className="text-slate-500">
+                No customer order booking requests yet.
+              </p>
+            ) : (
+              orderBookings.map((b) => (
+                <div
+                  key={b.id}
+                  className="space-y-2 rounded-xl border border-slate-200 p-3.5 dark:border-purple-500/25"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold">
+                        {b.bookingCode} · {b.customerName} ({b.customerPhone})
+                      </p>
+                      <p className="text-slate-500">
+                        {b.fulfillmentType.toUpperCase()} · Preferred:{" "}
+                        {new Date(b.preferredAt).toLocaleString()}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        b.status === "completed" || b.status === "ready"
+                          ? "success"
+                          : b.status === "cancelled"
+                            ? "danger"
+                            : "warning"
+                      }
+                    >
+                      {b.status}
+                    </Badge>
+                  </div>
+
+                  <p className="font-medium">
+                    Items:{" "}
+                    {b.items
+                      .map((i) => `${i.productName} × ${i.qty}`)
+                      .join(", ")}
+                    {b.totalEstimatedAmount > 0
+                      ? ` · Est. ${formatInr(b.totalEstimatedAmount)}`
+                      : ""}
+                  </p>
+                  {b.deliveryAddress && (
+                    <p className="text-slate-500">
+                      Address: {b.deliveryAddress}
+                    </p>
+                  )}
+                  {b.notes && (
+                    <p className="text-slate-500">Customer Note: {b.notes}</p>
+                  )}
+
+                  {b.status !== "completed" && b.status !== "cancelled" && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {b.status === "pending" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            void updateCustomerOrderStatus(b.id, "confirmed")
+                          }
+                        >
+                          Confirm Order
+                        </Button>
+                      )}
+                      {(b.status === "pending" || b.status === "confirmed") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            void updateCustomerOrderStatus(b.id, "ready")
+                          }
+                        >
+                          Mark Ready
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          void updateCustomerOrderStatus(b.id, "completed")
+                        }
+                      >
+                        Mark Completed
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          void updateCustomerOrderStatus(b.id, "cancelled")
+                        }
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
       )}
     </div>
   );

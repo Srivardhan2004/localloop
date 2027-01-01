@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getServiceActorContext } from "@/lib/services/access";
 import { computeServiceAnalytics } from "@/lib/services/metrics";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 import { createServiceItemSchema } from "@/lib/validators/phase8";
 
 export async function GET() {
@@ -14,37 +13,36 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const supabase = await createClient();
   const admin = createAdminClient();
 
   const [catRes, vehRes, apptRes, recRes, consRes, staffRes] = await Promise.all([
-    supabase
+    admin
       .from("service_catalogue")
       .select("*")
       .eq("business_id", access.actor.businessId)
       .eq("is_active", true)
       .order("category", { ascending: true })
       .order("name", { ascending: true }),
-    supabase
+    admin
       .from("vehicles")
       .select("*")
       .eq("business_id", access.actor.businessId)
       .order("created_at", { ascending: false })
       .limit(100),
-    supabase
+    admin
       .from("appointments")
       .select("*")
       .eq("business_id", access.actor.businessId)
       .order("scheduled_at", { ascending: true })
       .limit(50),
-    supabase
+    admin
       .from("service_records")
       .select("*")
       .eq("business_id", access.actor.businessId)
       .order("performed_at", { ascending: false })
       .limit(50),
     access.actor.isOwner
-      ? supabase
+      ? admin
           .from("service_consumables")
           .select("*")
           .eq("business_id", access.actor.businessId)
@@ -131,9 +129,9 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const supabase = await createClient();
+  const admin = createAdminClient();
 
-  const { data: item, error } = await supabase
+  const { data: item, error } = await admin
     .from("service_catalogue")
     .insert({
       business_id: access.actor.businessId,

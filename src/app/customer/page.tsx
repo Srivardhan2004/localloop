@@ -1,4 +1,5 @@
 import { AccountDataControlsCard } from "@/components/account/account-danger-card";
+import { CustomerBookingsPanel } from "@/components/customer/customer-bookings-panel";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import {
   CustomerPortalPanel,
@@ -271,6 +272,9 @@ export default async function CustomerDashboardPage() {
         purchases={purchases}
         participatingBusinesses={participatingBusinesses}
       />
+      <div className="mt-6">
+        <CustomerBookingsPanel hasPhone={Boolean(phone)} />
+      </div>
       <div className="mt-6">
         <AccountDataControlsCard allowExport={false} />
       </div>

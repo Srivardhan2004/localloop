@@ -13,7 +13,7 @@ import {
   classifyCustomerSegments,
   computeCrmSummary,
 } from "@/lib/crm/segmentation";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const instant = false;
 
@@ -69,7 +69,7 @@ export default async function EmployeeCustomersPage() {
     );
   }
 
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("customer_business_links")
     .select(

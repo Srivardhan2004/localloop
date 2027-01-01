@@ -1,5 +1,8 @@
 import crypto from "node:crypto";
-import { getCurrentUserContext } from "@/lib/auth/rbac";
+import {
+  getCurrentUserContext,
+  preferEmployeePortalActor,
+} from "@/lib/auth/rbac";
 import { hasRequiredRole } from "@/lib/auth/roles";
 import { computeLoyaltyEarn, type LoyaltyProgramRule } from "@/lib/loyalty/engine";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -22,7 +25,9 @@ export async function getLoyaltyActorContext(): Promise<
     return { ok: false, status: 401, error: "Unauthorized" };
   }
 
-  if (hasRequiredRole(ctx.roles, "business_owner")) {
+  const useEmployeeCtx = await preferEmployeePortalActor(ctx);
+
+  if (!useEmployeeCtx && hasRequiredRole(ctx.roles, "business_owner")) {
     const biz = ctx.ownedBusinesses[0];
     if (!biz) {
       return { ok: false, status: 404, error: "Business not found." };

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServiceActorContext } from "@/lib/services/access";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 import {
   createAppointmentSchema,
   updateAppointmentStatusSchema,
@@ -32,7 +31,6 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
-  const supabase = await createClient();
   const admin = createAdminClient();
 
   const { data: existingLink } = await admin
@@ -42,7 +40,7 @@ export async function POST(request: Request) {
     .eq("phone_e164", d.customerPhone)
     .maybeSingle();
 
-  const { data: appt, error } = await supabase
+  const { data: appt, error } = await admin
     .from("appointments")
     .insert({
       business_id: access.actor.businessId,
@@ -94,8 +92,8 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  const admin = createAdminClient();
+  const { error } = await admin
     .from("appointments")
     .update({ status: parsed.data.status })
     .eq("id", parsed.data.appointmentId)
