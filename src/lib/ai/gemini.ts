@@ -5,9 +5,11 @@ export interface GeminiGroundedResult {
   fallbackReason: string | null;
 }
 
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
 export function getConfiguredAiModelInfo() {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
-  const model = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+  const model = (process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
   return {
     geminiConfigured: Boolean(apiKey),
     activeModel: apiKey ? model : "grounded_sql",
@@ -16,7 +18,7 @@ export function getConfiguredAiModelInfo() {
 }
 
 /**
- * Calls Google Gemini (gemini-2.5-flash by default) with a strict 5.5s timeout
+ * Calls Google Gemini (gemini-3.5-flash-lite by default) with a strict 5.5s timeout
  * so chat replies stay snappy and never hang on Vercel serverless routes.
  */
 export async function callGroundedGemini(params: {
@@ -25,7 +27,7 @@ export async function callGroundedGemini(params: {
   temperature?: number;
 }): Promise<GeminiGroundedResult> {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
-  const model = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+  const primaryModel = (process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
 
   if (!apiKey) {
     return {
@@ -36,58 +38,78 @@ export async function callGroundedGemini(params: {
     };
   }
 
+  const candidateModels =
+    primaryModel === "gemini-flash-lite-latest"
+      ? [primaryModel]
+      : [primaryModel, "gemini-flash-lite-latest"];
+
+  let lastFallbackReason = "Gemini request failed.";
+
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: params.prompt }],
+    for (const model of candidateModels) {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [{ text: params.prompt }],
+              },
+            ],
+            generationConfig: {
+              temperature: params.temperature ?? 0.2,
+              maxOutputTokens: params.maxOutputTokens ?? 350,
             },
-          ],
-          generationConfig: {
-            temperature: params.temperature ?? 0.2,
-            maxOutputTokens: params.maxOutputTokens ?? 350,
-          },
-        }),
-        signal: AbortSignal.timeout(5500),
+          }),
+          signal: AbortSignal.timeout(5500),
+        }
+      );
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        lastFallbackReason = `Gemini HTTP ${res.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`;
+        if (res.status === 404) {
+          continue;
+        }
+        return {
+          usedGemini: false,
+          model: "grounded_sql",
+          text: null,
+          fallbackReason: lastFallbackReason,
+        };
       }
-    );
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      return {
-        usedGemini: false,
-        model: "grounded_sql",
-        text: null,
-        fallbackReason: `Gemini HTTP ${res.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`,
+      const json = (await res.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
       };
-    }
+      const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (!text) {
+        return {
+          usedGemini: false,
+          model: "grounded_sql",
+          text: null,
+          fallbackReason: "Gemini returned an empty candidate.",
+        };
+      }
 
-    const json = (await res.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-    const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    if (!text) {
       return {
-        usedGemini: false,
-        model: "grounded_sql",
-        text: null,
-        fallbackReason: "Gemini returned an empty candidate.",
+        usedGemini: true,
+        model,
+        text,
+        fallbackReason: null,
       };
     }
 
     return {
-      usedGemini: true,
-      model,
-      text,
-      fallbackReason: null,
+      usedGemini: false,
+      model: "grounded_sql",
+      text: null,
+      fallbackReason: lastFallbackReason,
     };
   } catch (err) {
     const message =
